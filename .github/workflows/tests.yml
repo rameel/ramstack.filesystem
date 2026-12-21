@@ -93,3 +93,30 @@ jobs:
         run: dotnet build -c Debug
       - name: Test
         run: dotnet test --no-build --filter TestCategory=Cloud:Amazon -maxcpucount:1
+
+  sftp:
+    name: "Test: SftpFileSystem"
+    runs-on: ubuntu-latest
+    services:
+      sftp:
+        image: docker.io/atmoz/sftp:latest
+        env:
+          SFTP_USERS: test:test:::upload
+        ports:
+          - 2222:22
+    steps:
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            6.x
+            7.x
+            8.x
+            9.x
+            10.x
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Build
+        run: dotnet build -c Debug
+      - name: Test
+        run: dotnet test --no-build --filter TestCategory=Cloud:Sftp -maxcpucount:1

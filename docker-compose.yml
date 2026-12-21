@@ -14,3 +14,10 @@ services:
     ports:
       - "9000:9000"
       - "9001:9001"
+
+  sftp:
+    image: docker.io/atmoz/sftp:latest
+    container_name: test-sftp
+    ports:
+      - "2222:22"
+    command: test:test:::upload
