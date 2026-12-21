@@ -106,6 +106,7 @@ public class WritableSftpFileSystemTests : VirtualFileSystemSpecificationTests
             .Range(0, 32)
             .Select(async i =>
             {
+                // ReSharper disable once AccessToDisposedClosure
                 var file = fs.GetFile($"/concurrent/{i % 4}/{i:00}.bin");
                 var data = RandomNumberGenerator.GetBytes(200_000 + i);
 
@@ -213,6 +214,30 @@ public class WritableSftpFileSystemTests : VirtualFileSystemSpecificationTests
         Assert.That(await fs.FileExistsAsync("/kept/nested/data.bin"), Is.True);
 
         await fs.DeleteDirectoryAsync("/kept");
+    }
+
+    [Test]
+    public async Task DeleteAsync_DirectoryDeletedConcurrently_Succeeds()
+    {
+        using var fs = GetFileSystem();
+
+        for (var i = 0; i < 20; i++)
+        {
+            await fs.WriteAsync($"/deleted-concurrently/{i:00}.bin", new MemoryStream(new byte[16]));
+            await fs.WriteAsync($"/deleted-concurrently/nested/{i:00}.bin", new MemoryStream(new byte[16]));
+        }
+
+        // Every caller lists the same entries, so each entry is removed by one caller
+        // and is already missing for the others.
+        var tasks = Enumerable
+            .Range(0, 4)
+            .Select(_ =>
+                // ReSharper disable once AccessToDisposedClosure
+                fs.DeleteDirectoryAsync("/deleted-concurrently").AsTask());
+
+        await Task.WhenAll(tasks);
+
+        Assert.That(await fs.DirectoryExistsAsync("/deleted-concurrently"), Is.False);
     }
 
     protected override IVirtualFileSystem GetFileSystem() =>

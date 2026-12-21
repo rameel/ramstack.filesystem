@@ -44,8 +44,16 @@ internal sealed class SftpDirectory : VirtualDirectory
     {
         var client = await _fs.GetClientAsync(cancellationToken).ConfigureAwait(false);
 
-        if (await TryDeleteContentAsync(client, FullName, cancellationToken).ConfigureAwait(false))
+        try
+        {
+            await DeleteContentAsync(client, FullName, cancellationToken).ConfigureAwait(false);
             await client.DeleteDirectoryAsync(FullName, cancellationToken).ConfigureAwait(false);
+        }
+        catch (SftpPathNotFoundException)
+        {
+            // The directory being deleted may not exist, or another caller may have deleted it in the meantime.
+            // This is a safe scenario and does not require further handling.
+        }
     }
 
     /// <inheritdoc />
@@ -118,42 +126,38 @@ internal sealed class SftpDirectory : VirtualDirectory
     /// <param name="path">The path of the directory.</param>
     /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
     /// <returns>
-    /// A <see cref="ValueTask{TResult}"/> representing the asynchronous operation.
-    /// The task result is <see langword="true"/> if the directory exists; otherwise, <see langword="false"/>.
+    /// A <see cref="ValueTask"/> representing the asynchronous operation.
     /// </returns>
-    private static async ValueTask<bool> TryDeleteContentAsync(ISftpClient client, string path, CancellationToken cancellationToken)
+    private static async ValueTask DeleteContentAsync(ISftpClient client, string path, CancellationToken cancellationToken)
     {
         // The entries are collected first, so that the directory isn't modified while it is being listed
         // and no directory handle stays open on the server during the recursion.
         var entries = new List<ISftpFile>();
 
-        try
-        {
-            await foreach (var entry in client.ListDirectoryAsync(path, cancellationToken).ConfigureAwait(false))
-                if (entry.Name is not ("." or ".."))
-                    entries.Add(entry);
-        }
-        catch (SftpPathNotFoundException)
-        {
-            // The directory being deleted may not exist.
-            // This is a safe scenario and does not require further handling.
-            return false;
-        }
+        await foreach (var entry in client.ListDirectoryAsync(path, cancellationToken).ConfigureAwait(false))
+            if (entry.Name is not ("." or ".."))
+                entries.Add(entry);
 
         foreach (var entry in entries)
         {
-            if (entry.IsDirectory)
-                await TryDeleteContentAsync(client, entry.FullName, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                if (entry.IsDirectory)
+                    await DeleteContentAsync(client, entry.FullName, cancellationToken).ConfigureAwait(false);
 
-            //
-            // The entry must be deleted through ISftpFile, which sends the listed path as is.
-            // The deletion methods of ISftpClient resolve symbolic links in the path first,
-            // so they would delete the target of a link, possibly outside this directory,
-            // instead of the link itself.
-            //
-            await entry.DeleteAsync(cancellationToken).ConfigureAwait(false);
+                //
+                // The entry must be deleted through ISftpFile, which sends the listed path as is.
+                // The deletion methods of ISftpClient resolve symbolic links in the path first,
+                // so they would delete the target of a link, possibly outside this directory,
+                // instead of the link itself.
+                //
+                await entry.DeleteAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (SftpPathNotFoundException)
+            {
+                // Another caller may have deleted the entry after it was listed.
+                // The remaining entries still have to be deleted.
+            }
         }
-
-        return true;
     }
 }

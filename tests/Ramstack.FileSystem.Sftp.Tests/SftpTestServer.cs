@@ -51,8 +51,11 @@ internal static class SftpTestServer
             : new SftpClient(host, port, username, GetValue("SFTP_TEST_PASSWORD", "test"));
     }
 
-    private static string GetValue(string variable, string defaultValue) =>
-        Environment.GetEnvironmentVariable(variable) is { Length: > 0 } value
-            ? value
-            : defaultValue;
+    private static string GetValue(string variable, string defaultValue)
+    {
+        if (Environment.GetEnvironmentVariable(variable) is { Length: > 0 } value)
+            return value;
+
+        return defaultValue;
+    }
 }
