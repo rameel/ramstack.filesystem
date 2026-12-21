@@ -20,6 +20,7 @@
     <Project Path="src/Ramstack.FileSystem.Physical/Ramstack.FileSystem.Physical.csproj" />
     <Project Path="src/Ramstack.FileSystem.Prefixed/Ramstack.FileSystem.Prefixed.csproj" />
     <Project Path="src/Ramstack.FileSystem.Readonly/Ramstack.FileSystem.Readonly.csproj" />
+    <Project Path="src/Ramstack.FileSystem.Sftp/Ramstack.FileSystem.Sftp.csproj" />
     <Project Path="src/Ramstack.FileSystem.Sub/Ramstack.FileSystem.Sub.csproj" />
   </Folder>
   <Folder Name="/tests/">
@@ -33,6 +34,7 @@
     <Project Path="tests/Ramstack.FileSystem.Physical.Tests/Ramstack.FileSystem.Physical.Tests.csproj" />
     <Project Path="tests/Ramstack.FileSystem.Prefixed.Tests/Ramstack.FileSystem.Prefixed.Tests.csproj" />
     <Project Path="tests/Ramstack.FileSystem.Readonly.Tests/Ramstack.FileSystem.Readonly.Tests.csproj" />
+    <Project Path="tests/Ramstack.FileSystem.Sftp.Tests/Ramstack.FileSystem.Sftp.Tests.csproj" />
     <Project Path="tests/Ramstack.FileSystem.Specification.Tests/Ramstack.FileSystem.Specification.Tests.csproj" />
     <Project Path="tests/Ramstack.FileSystem.Sub.Tests/Ramstack.FileSystem.Sub.Tests.csproj" />
   </Folder>
