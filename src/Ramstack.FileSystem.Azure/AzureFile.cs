@@ -105,7 +105,8 @@ internal sealed class AzureFile : VirtualFile
     /// <inheritdoc />
     protected override ValueTask CopyToCoreAsync(VirtualFile destination, bool overwrite, CancellationToken cancellationToken)
     {
-        if (destination is AzureFile file)
+        // Another account can read the source only if the URI contains a SAS token.
+        if (destination is AzureFile file && (_fs.IsSameAccount(file._fs) || GetBlobClient().Uri.Query.Length != 0))
             return CopyBlobAsync(GetBlobClient(), file.GetBlobClient(), overwrite, cancellationToken);
 
         return base.CopyToCoreAsync(destination, overwrite, cancellationToken);

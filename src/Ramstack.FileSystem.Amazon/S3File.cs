@@ -120,7 +120,7 @@ internal sealed class S3File : VirtualFile
     /// <inheritdoc />
     protected override ValueTask CopyToCoreAsync(VirtualFile destination, bool overwrite, CancellationToken cancellationToken)
     {
-        if (destination is S3File file)
+        if (destination is S3File file && _fs.IsSameServer(file._fs))
             return CopyObjectAsync(_fs.BucketName, _key, file._fs.BucketName, file._key, overwrite, cancellationToken);
 
         return base.CopyToCoreAsync(destination, overwrite, cancellationToken);

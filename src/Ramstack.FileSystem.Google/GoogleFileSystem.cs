@@ -82,4 +82,15 @@ public sealed class GoogleFileSystem : IVirtualFileSystem
     /// <inheritdoc />
     void IDisposable.Dispose() =>
         StorageClient.Dispose();
+
+    /// <summary>
+    /// Determines whether this file system and the specified one use the same storage server.
+    /// </summary>
+    /// <param name="other">The file system to compare with.</param>
+    /// <returns>
+    /// <see langword="true"/> if both file systems use the same storage server; otherwise, <see langword="false"/>.
+    /// </returns>
+    internal bool IsSameServer(GoogleFileSystem other) =>
+        StorageClient == other.StorageClient
+        || StorageClient.Service.BaseUri == other.StorageClient.Service.BaseUri;
 }

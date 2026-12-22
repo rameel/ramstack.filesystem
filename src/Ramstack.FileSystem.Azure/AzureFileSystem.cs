@@ -161,4 +161,18 @@ public sealed class AzureFileSystem : IVirtualFileSystem
         Debug.Assert(VirtualPath.IsNormalized(path));
         return AzureClient.GetBlobClient(path[1..]);
     }
+
+    /// <summary>
+    /// Determines whether this file system and the specified one use the same storage account.
+    /// </summary>
+    /// <param name="other">The file system to compare with.</param>
+    /// <returns>
+    /// <see langword="true"/> if both file systems use the same storage account; otherwise, <see langword="false"/>.
+    /// </returns>
+    internal bool IsSameAccount(AzureFileSystem other)
+    {
+        // The account name is a part of the host name or, for an emulator, of the path.
+        return AzureClient.AccountName == other.AzureClient.AccountName
+            && AzureClient.Uri.Authority == other.AzureClient.Uri.Authority;
+    }
 }
