@@ -3,6 +3,7 @@ using System.Reflection;
 using Amazon;
 using Amazon.Runtime;
 using Amazon.S3;
+using Amazon.S3.Model;
 
 using Ramstack.FileSystem.Physical;
 using Ramstack.FileSystem.Specification.Tests;
@@ -306,6 +307,33 @@ public class WritableAmazonFileSystemTests : VirtualFileSystemSpecificationTests
             Is.False);
     }
 
+    [TestCase(null)]
+    [TestCase("**")]
+    public async Task GetFileNodesAsync_KeysWithTrailingSlash_ReturnsDirectories(string? pattern)
+    {
+        var storageName = Guid.NewGuid().ToString("N");
+
+        using var fs = CreateFileSystem(storageName);
+        using var client = CreateClient();
+
+        await fs.CreateBucketAsync();
+
+        foreach (var key in new[] { "photos/", "photos/empty/", "photos/image.txt" })
+            await client.PutObjectAsync(new PutObjectRequest { BucketName = storageName, Key = key });
+
+        var directory = fs.GetDirectory("/photos");
+        var nodes = pattern is null ? directory.GetFileNodesAsync() : directory.GetFileNodesAsync(pattern);
+        var files = pattern is null ? directory.GetFilesAsync() : directory.GetFilesAsync(pattern);
+        var directories = pattern is null ? directory.GetDirectoriesAsync() : directory.GetDirectoriesAsync(pattern);
+
+        Assert.That(
+            await nodes.Select(n => (n.FullName, n is VirtualDirectory)).ToArrayAsync(),
+            Is.EquivalentTo([("/photos/empty", true), ("/photos/image.txt", false)]));
+
+        Assert.That((await files.SingleAsync()).FullName, Is.EqualTo("/photos/image.txt"));
+        Assert.That((await directories.SingleAsync()).FullName, Is.EqualTo("/photos/empty"));
+    }
+
     [Test]
     public async Task CopyToAsync_ThroughSubFileSystem_CopiesContent()
     {
@@ -347,14 +375,18 @@ public class WritableAmazonFileSystemTests : VirtualFileSystemSpecificationTests
     {
         _buckets.Add(storageName);
 
-        return new AmazonS3FileSystem(
+        return new AmazonS3FileSystem(CreateClient(), bucketName: storageName);
+    }
+
+    private static AmazonS3Client CreateClient()
+    {
+        return new AmazonS3Client(
             new BasicAWSCredentials("rustfsadmin", "rustfsadmin"),
             new AmazonS3Config
             {
                 RegionEndpoint = RegionEndpoint.USEast1,
                 ServiceURL = "http://localhost:9000",
                 ForcePathStyle = true
-            },
-            bucketName: storageName);
+            });
     }
 }

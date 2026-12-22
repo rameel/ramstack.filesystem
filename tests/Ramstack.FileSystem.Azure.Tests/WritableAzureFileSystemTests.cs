@@ -180,6 +180,35 @@ public class WritableAzureFileSystemTests : VirtualFileSystemSpecificationTests
         Assert.That(await source.ReadAllTextAsync(), Is.EqualTo(content));
     }
 
+    [TestCase(null)]
+    [TestCase("**")]
+    public async Task GetFileNodesAsync_NamesWithTrailingSlash_ReturnsDirectories(string? pattern)
+    {
+        // By default, the client removes the trailing slash from the blob name.
+        var options = new BlobClientOptions { TrimBlobNameSlashes = false };
+        var container = new BlobContainerClient(GetConnectionString("127.0.0.1"), Guid.NewGuid().ToString("N"), options);
+
+        using var fs = new AzureFileSystem(container);
+        await fs.CreateContainerAsync();
+
+        foreach (var name in new[] { "photos/", "photos/empty/", "photos/image.txt" })
+            await container.UploadBlobAsync(name, Stream.Null);
+
+        var directory = fs.GetDirectory("/photos");
+        var nodes = pattern is null ? directory.GetFileNodesAsync() : directory.GetFileNodesAsync(pattern);
+        var files = pattern is null ? directory.GetFilesAsync() : directory.GetFilesAsync(pattern);
+        var directories = pattern is null ? directory.GetDirectoriesAsync() : directory.GetDirectoriesAsync(pattern);
+
+        Assert.That(
+            await nodes.Select(n => (n.FullName, n is VirtualDirectory)).ToArrayAsync(),
+            Is.EquivalentTo([("/photos/empty", true), ("/photos/image.txt", false)]));
+
+        Assert.That((await files.SingleAsync()).FullName, Is.EqualTo("/photos/image.txt"));
+        Assert.That((await directories.SingleAsync()).FullName, Is.EqualTo("/photos/empty"));
+
+        await container.DeleteAsync();
+    }
+
     protected override AzureFileSystem GetFileSystem() =>
         CreateFileSystem(_storageName);
 
@@ -193,17 +222,18 @@ public class WritableAzureFileSystemTests : VirtualFileSystemSpecificationTests
     {
         _list.Add(storageName);
 
-        var connectionString = $"DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://{host}:10000/devstoreaccount1;";
-
         var options = new BlobClientOptions();
         if (policy is not null)
             options.AddPolicy(policy, HttpPipelinePosition.PerCall);
 
-        return new AzureFileSystem(connectionString, storageName, options)
+        return new AzureFileSystem(GetConnectionString(host), storageName, options)
         {
             IsReadOnly = false
         };
     }
+
+    private static string GetConnectionString(string host) =>
+        $"DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://{host}:10000/devstoreaccount1;";
 
     #region Inner type: CopyCounterPolicy
 

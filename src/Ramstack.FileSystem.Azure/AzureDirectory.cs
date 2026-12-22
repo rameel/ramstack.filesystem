@@ -111,11 +111,13 @@ internal sealed class AzureDirectory : VirtualDirectory
                 states: BlobStates.None,
                 cancellationToken: cancellationToken);
 
+        // A blob whose name ends with a slash represents a directory.
         await foreach (var page in collection.AsPages().WithCancellation(cancellationToken).ConfigureAwait(false))
         foreach (var item in page.Values)
-            yield return item.Prefix is not null
-                ? new AzureDirectory(_fs, VirtualPath.Normalize(item.Prefix))
-                : CreateVirtualFile(item.Blob);
+            if (item.Prefix is not null)
+                yield return new AzureDirectory(_fs, VirtualPath.Normalize(item.Prefix));
+            else if (!item.Blob.Name.EndsWith('/'))
+                yield return CreateVirtualFile(item.Blob);
     }
 
     /// <inheritdoc />
@@ -131,7 +133,7 @@ internal sealed class AzureDirectory : VirtualDirectory
 
         await foreach (var page in collection.AsPages().WithCancellation(cancellationToken).ConfigureAwait(false))
         foreach (var item in page.Values)
-            if (item.Prefix is null)
+            if (item.Prefix is null && !item.Blob.Name.EndsWith('/'))
                 yield return CreateVirtualFile(item.Blob);
     }
 
@@ -182,7 +184,7 @@ internal sealed class AzureDirectory : VirtualDirectory
             foreach (var blob in page.Values)
             {
                 var path = VirtualPath.Normalize(blob.Name);
-                var directoryPath = VirtualPath.GetDirectoryName(path);
+                var directoryPath = blob.Name.EndsWith('/') ? path : VirtualPath.GetDirectoryName(path);
 
                 while (directoryPath.Length != 0 && directories.Add(directoryPath))
                 {
@@ -199,8 +201,9 @@ internal sealed class AzureDirectory : VirtualDirectory
                     directoryPath = VirtualPath.GetDirectoryName(directoryPath);
                 }
 
-                if (IsMatched(blob.Name.AsSpan(prefix.Length), patterns, excludes))
-                    yield return CreateVirtualFile(blob, path);
+                if (!blob.Name.EndsWith('/'))
+                    if (IsMatched(blob.Name.AsSpan(prefix.Length), patterns, excludes))
+                        yield return CreateVirtualFile(blob, path);
             }
         }
     }
@@ -232,8 +235,9 @@ internal sealed class AzureDirectory : VirtualDirectory
             .ConfigureAwait(false))
         {
             foreach (var blob in page.Values)
-                if (IsMatched(blob.Name.AsSpan(prefix.Length), patterns, excludes))
-                    yield return CreateVirtualFile(blob);
+                if (!blob.Name.EndsWith('/'))
+                    if (IsMatched(blob.Name.AsSpan(prefix.Length), patterns, excludes))
+                        yield return CreateVirtualFile(blob);
         }
     }
 
@@ -266,8 +270,8 @@ internal sealed class AzureDirectory : VirtualDirectory
         {
             foreach (var blob in page.Values)
             {
-                var directoryPath = VirtualPath.GetDirectoryName(
-                    VirtualPath.Normalize(blob.Name));
+                var path = VirtualPath.Normalize(blob.Name);
+                var directoryPath = blob.Name.EndsWith('/') ? path : VirtualPath.GetDirectoryName(path);
 
                 while (directoryPath.Length != 0 && directories.Add(directoryPath))
                 {
