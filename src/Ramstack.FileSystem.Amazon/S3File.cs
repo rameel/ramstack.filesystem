@@ -126,6 +126,15 @@ internal sealed class S3File : VirtualFile
         return base.CopyToCoreAsync(destination, overwrite, cancellationToken);
     }
 
+    /// <inheritdoc />
+    protected override bool IsSameFile(VirtualFile other)
+    {
+        return other is S3File file
+            && _key == file._key
+            && _fs.BucketName == file._fs.BucketName
+            && _fs.IsSameServer(file._fs);
+    }
+
     /// <summary>
     /// Asynchronously copies an object from the source bucket and key to the destination bucket and key.
     /// </summary>
@@ -140,9 +149,6 @@ internal sealed class S3File : VirtualFile
     /// </returns>
     private async ValueTask CopyObjectAsync(string sourceBucket, string sourceKey, string destinationBucket, string destinationKey, bool overwrite, CancellationToken cancellationToken)
     {
-        if (sourceBucket == destinationBucket && sourceKey == destinationKey)
-            throw new IOException($"Cannot copy a file '{FullName}' to itself.");
-
         // Unfortunately, Amazon S3 does not support destination conditions,
         // so we make a separate request to check for the destination object existence.
 

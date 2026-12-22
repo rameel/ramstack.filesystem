@@ -5,6 +5,7 @@ using Azure.Storage.Blobs;
 using Ramstack.FileSystem.Physical;
 using Ramstack.FileSystem.Specification.Tests;
 using Ramstack.FileSystem.Specification.Tests.Utilities;
+using Ramstack.FileSystem.Sub;
 
 namespace Ramstack.FileSystem.Azure;
 
@@ -129,6 +130,22 @@ public class WritableAzureFileSystemTests : VirtualFileSystemSpecificationTests
     }
 
     [Test]
+    public async Task CopyToAsync_ThroughSubFileSystem_CopiesOnServer()
+    {
+        var policy = new CopyCounterPolicy();
+        using var fs = new SubFileSystem("/project", CreateFileSystem("127.0.0.1", _storageName, policy));
+
+        var source = fs.GetFile("/README.md");
+        var destination = fs.GetFile("/README - Sub copy.md");
+
+        await source.CopyToAsync(destination);
+
+        Assert.That(policy.Count, Is.EqualTo(1));
+        Assert.That(await destination.ReadAllTextAsync(), Is.EqualTo(await source.ReadAllTextAsync()));
+        await destination.DeleteAsync();
+    }
+
+    [Test]
     public async Task CopyToAsync_AnotherAccount_CopiesThroughClient()
     {
         // The account is identified by its address, so another host name stands for another account.
@@ -144,6 +161,23 @@ public class WritableAzureFileSystemTests : VirtualFileSystemSpecificationTests
         Assert.That(policy.Count, Is.Zero);
         Assert.That(await destination.ReadAllTextAsync(), Is.EqualTo(await source.ReadAllTextAsync()));
         await destination.DeleteAsync();
+    }
+
+    [Test]
+    public async Task CopyToAsync_SameFileThroughAnotherInstance_ThrowsAndKeepsContent([Values] bool overwrite)
+    {
+        using var fs1 = GetFileSystem();
+        using var fs2 = new SubFileSystem("/project", GetFileSystem());
+
+        var source = fs1.GetFile("/project/README.md");
+        var content = await source.ReadAllTextAsync();
+
+        Assert.That(content, Is.Not.Empty);
+        Assert.That(
+            async () => await source.CopyToAsync(fs2.GetFile("/README.md"), overwrite),
+            Throws.TypeOf<IOException>().With.Message.Contains("to itself"));
+
+        Assert.That(await source.ReadAllTextAsync(), Is.EqualTo(content));
     }
 
     protected override AzureFileSystem GetFileSystem() =>

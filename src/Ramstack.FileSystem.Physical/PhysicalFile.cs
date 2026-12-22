@@ -126,6 +126,15 @@ internal sealed class PhysicalFile : VirtualFile
         return default;
     }
 
+    /// <inheritdoc />
+    protected override bool IsSameFile(VirtualFile other)
+    {
+        // The comparison is case-sensitive on every platform: case sensitivity can be configured per directory,
+        // so names that differ only in case may refer to different files.
+        return other is PhysicalFile file
+            && Path.GetFullPath(_physicalPath) == Path.GetFullPath(file._physicalPath);
+    }
+
     /// <summary>
     /// Ensures that the specified directory exists on disk. If the directory does not exist, it will be created.
     /// </summary>

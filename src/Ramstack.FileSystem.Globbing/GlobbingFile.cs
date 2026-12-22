@@ -66,6 +66,10 @@ internal sealed class GlobbingFile : VirtualFile
     protected override ValueTask DeleteCoreAsync(CancellationToken cancellationToken) =>
         default;
 
+    /// <inheritdoc />
+    protected override ValueTask<VirtualFile?> GetUnderlyingFileCoreAsync(CancellationToken cancellationToken) =>
+        new ValueTask<VirtualFile?>(_included ? _file : null);
+
     [DoesNotReturn]
     private static void Error_FileNotFound(string path) =>
         throw new FileNotFoundException($"Unable to find file '{path}'.", path);

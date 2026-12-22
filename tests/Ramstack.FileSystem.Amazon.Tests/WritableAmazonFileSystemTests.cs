@@ -7,6 +7,7 @@ using Amazon.S3;
 using Ramstack.FileSystem.Physical;
 using Ramstack.FileSystem.Specification.Tests;
 using Ramstack.FileSystem.Specification.Tests.Utilities;
+using Ramstack.FileSystem.Sub;
 
 namespace Ramstack.FileSystem.Amazon;
 
@@ -303,6 +304,37 @@ public class WritableAmazonFileSystemTests : VirtualFileSystemSpecificationTests
         Assert.That(
             await fs.GetFilesAsync("/temp").AnyAsync(),
             Is.False);
+    }
+
+    [Test]
+    public async Task CopyToAsync_ThroughSubFileSystem_CopiesContent()
+    {
+        using var fs = new SubFileSystem("/project", GetFileSystem());
+
+        var source = fs.GetFile("/README.md");
+        var destination = fs.GetFile("/README - Sub copy.md");
+
+        await source.CopyToAsync(destination);
+
+        Assert.That(await destination.ReadAllTextAsync(), Is.EqualTo(await source.ReadAllTextAsync()));
+        await destination.DeleteAsync();
+    }
+
+    [Test]
+    public async Task CopyToAsync_SameFileThroughAnotherInstance_ThrowsAndKeepsContent([Values] bool overwrite)
+    {
+        using var fs1 = GetFileSystem();
+        using var fs2 = new SubFileSystem("/project", GetFileSystem());
+
+        var source = fs1.GetFile("/project/README.md");
+        var content = await source.ReadAllTextAsync();
+
+        Assert.That(content, Is.Not.Empty);
+        Assert.That(
+            async () => await source.CopyToAsync(fs2.GetFile("/README.md"), overwrite),
+            Throws.TypeOf<IOException>().With.Message.Contains("to itself"));
+
+        Assert.That(await source.ReadAllTextAsync(), Is.EqualTo(content));
     }
 
     protected override AmazonS3FileSystem GetFileSystem() =>

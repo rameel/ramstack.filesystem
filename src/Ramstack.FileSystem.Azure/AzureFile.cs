@@ -112,6 +112,15 @@ internal sealed class AzureFile : VirtualFile
         return base.CopyToCoreAsync(destination, overwrite, cancellationToken);
     }
 
+    /// <inheritdoc />
+    protected override bool IsSameFile(VirtualFile other)
+    {
+        return other is AzureFile file
+            && FullName == file.FullName
+            && _fs.AzureClient.Name == file._fs.AzureClient.Name
+            && _fs.IsSameAccount(file._fs);
+    }
+
     /// <summary>
     /// Asynchronously copies a source blob to the specified destination.
     /// </summary>
@@ -122,11 +131,8 @@ internal sealed class AzureFile : VirtualFile
     /// <returns>
     /// A <see cref="ValueTask"/> representing the asynchronous operation.
     /// </returns>
-    private async ValueTask CopyBlobAsync(BlobClient source, BlobClient destination, bool overwrite, CancellationToken cancellationToken)
+    private static async ValueTask CopyBlobAsync(BlobClient source, BlobClient destination, bool overwrite, CancellationToken cancellationToken)
     {
-        if (source.Uri == destination.Uri)
-            throw new IOException($"Cannot copy a file '{FullName}' to itself.");
-
         var conditions = !overwrite
             ? new BlobRequestConditions { IfNoneMatch = new ETag("*") }
             : null;

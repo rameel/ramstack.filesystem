@@ -59,6 +59,10 @@ internal sealed class CompositeFile : VirtualFile
         default;
 
     /// <inheritdoc />
+    protected override async ValueTask<VirtualFile?> GetUnderlyingFileCoreAsync(CancellationToken cancellationToken) =>
+        await FindFileAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
     protected override void RefreshCore() =>
         _file = null;
 

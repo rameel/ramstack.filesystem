@@ -118,6 +118,21 @@ public class WritableSftpFileSystemTests : VirtualFileSystemSpecificationTests
     }
 
     [Test]
+    public async Task WriteAsync_StreamOfSameFile_KeepsContent()
+    {
+        using var fs = GetFileSystem();
+
+        var file = fs.GetFile("/project/own-stream.txt");
+        await file.WriteAllTextAsync("content");
+
+        await using (var stream = await file.OpenReadAsync())
+            await file.WriteAsync(stream, overwrite: true);
+
+        Assert.That(await file.ReadAllTextAsync(), Is.EqualTo("content"));
+        await file.DeleteAsync();
+    }
+
+    [Test]
     public async Task CopyToAsync_SymbolicLinkToDestination_KeepsContent()
     {
         using var fs = GetFileSystem();

@@ -91,24 +91,18 @@ internal sealed class SftpFile : VirtualFile
     /// <inheritdoc />
     protected override async ValueTask WriteCoreAsync(Stream stream, bool overwrite, CancellationToken cancellationToken)
     {
-        // The upload truncates the file before reading the stream, so a file copied to itself would lose its content.
-        // The base class detects such a copy only within one file system instance. The source is identified
-        // by its stream, because wrappers such as SubFileSystem hide the source file but pass its stream as is.
-        if (s_sources.TryGetValue(stream, out var source))
+        // The upload truncates the file before reading the stream, so the content would be lost if the stream
+        // reads the same file. Without overwriting, the server rejects an existing file instead of truncating it.
+        if (overwrite
+            && s_sources.TryGetValue(stream, out var source)
+            && (IsSameFile(source) || await MayBeSameFileAsync(source, cancellationToken).ConfigureAwait(false)))
         {
-            if (source.FullName == FullName && source._fs.IsSameServer(_fs))
-                throw new IOException($"Cannot copy a file '{FullName}' to itself.");
+            await using var buffer = CreateTempFileStream();
+            await stream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
 
-            // Without overwriting, the server rejects an existing file instead of truncating it.
-            if (overwrite && await MayBeSameFileAsync(source, cancellationToken).ConfigureAwait(false))
-            {
-                await using var buffer = CreateTempFileStream();
-                await stream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
-
-                buffer.Position = 0;
-                await UploadAsync(buffer, overwrite, cancellationToken).ConfigureAwait(false);
-                return;
-            }
+            buffer.Position = 0;
+            await UploadAsync(buffer, overwrite, cancellationToken).ConfigureAwait(false);
+            return;
         }
 
         await UploadAsync(stream, overwrite, cancellationToken).ConfigureAwait(false);
@@ -120,6 +114,14 @@ internal sealed class SftpFile : VirtualFile
 
             return new FileStream(Path.GetTempFileName(), FileMode.Open, FileAccess.ReadWrite, FileShare.None, BufferSize, Options);
         }
+    }
+
+    /// <inheritdoc />
+    protected override bool IsSameFile(VirtualFile other)
+    {
+        return other is SftpFile file
+            && FullName == file.FullName
+            && _fs.IsSameServer(file._fs);
     }
 
     /// <summary>
