@@ -81,20 +81,28 @@ internal sealed class S3File : VirtualFile
     /// <inheritdoc />
     protected override async ValueTask WriteCoreAsync(Stream stream, bool overwrite, CancellationToken cancellationToken)
     {
-        var request = new PutObjectRequest
+        if (stream.CanSeek)
         {
-            BucketName = _fs.BucketName,
-            Key = _key,
-            InputStream = stream,
-            AutoCloseStream = false
-        };
+            await PutObjectAsync(stream, overwrite, cancellationToken).ConfigureAwait(false);
+            return;
+        }
 
-        if (!overwrite)
-            request.IfNoneMatch = "*";
+        // The SDK needs the content length before sending the request
+        // and reads the content again when the request is retried.
+        await using var buffer = CreateTempFileStream();
+        await stream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
 
-        await _fs.AmazonClient
-            .PutObjectAsync(request, cancellationToken)
-            .ConfigureAwait(false);
+        buffer.Position = 0;
+        await PutObjectAsync(buffer, overwrite, cancellationToken).ConfigureAwait(false);
+
+        static FileStream CreateTempFileStream()
+        {
+            const int BufferSize = 4096;
+            const FileOptions Options = FileOptions.DeleteOnClose | FileOptions.Asynchronous;
+
+            var path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+            return new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, BufferSize, Options);
+        }
     }
 
     /// <inheritdoc />
@@ -136,6 +144,37 @@ internal sealed class S3File : VirtualFile
     }
 
     /// <summary>
+    /// Asynchronously uploads the content of the stream, from its current position to the end, to the current object.
+    /// </summary>
+    /// <param name="stream">A seekable <see cref="Stream"/> containing the content to upload.</param>
+    /// <param name="overwrite">A boolean value indicating whether to overwrite the object if it already exists.</param>
+    /// <param name="cancellationToken">An optional cancellation token to cancel the operation.</param>
+    /// <returns>
+    /// A <see cref="ValueTask"/> representing the asynchronous operation.
+    /// </returns>
+    private async ValueTask PutObjectAsync(Stream stream, bool overwrite, CancellationToken cancellationToken)
+    {
+        var request = new PutObjectRequest
+        {
+            BucketName = _fs.BucketName,
+            Key = _key,
+            InputStream = stream,
+            AutoCloseStream = false,
+
+            // Upload the rest of the stream instead of rewinding it to the start.
+            // When a request is retried, the SDK returns to the original position.
+            AutoResetStreamPosition = false
+        };
+
+        if (!overwrite)
+            request.IfNoneMatch = "*";
+
+        await _fs.AmazonClient
+            .PutObjectAsync(request, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Asynchronously copies an object from the source bucket and key to the destination bucket and key.
     /// </summary>
     /// <param name="sourceBucket">The name of the source S3 bucket.</param>
@@ -160,7 +199,7 @@ internal sealed class S3File : VirtualFile
                     .GetObjectMetadataAsync(destinationBucket, destinationKey, cancellationToken)
                     .ConfigureAwait(false);
 
-                throw new IOException($"The file '{FullName}' already exists.");
+                throw new IOException($"The file '/{destinationKey}' already exists.");
             }
             catch (AmazonS3Exception e) when (e.StatusCode == HttpStatusCode.NotFound)
             {
