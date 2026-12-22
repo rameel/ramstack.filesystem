@@ -14,7 +14,7 @@ public sealed class PrefixedFileSystem : IVirtualFileSystem
 {
     private readonly string _prefix;
     private readonly IVirtualFileSystem _fs;
-    private readonly VirtualDirectory[] _directories;
+    private readonly ArtificialDirectory[] _directories;
 
     /// <inheritdoc />
     public bool IsReadOnly => _fs.IsReadOnly;
@@ -29,22 +29,17 @@ public sealed class PrefixedFileSystem : IVirtualFileSystem
         prefix = VirtualPath.Normalize(prefix);
         (_prefix, _fs) = (prefix, fileSystem);
 
-        // Create an artificial directory list
+        // Create an artificial directory for each parent of the prefix
         _directories = CreateArtificialDirectories(this, prefix);
 
-        static VirtualDirectory[] CreateArtificialDirectories(PrefixedFileSystem fs, string path)
+        static ArtificialDirectory[] CreateArtificialDirectories(PrefixedFileSystem fs, string path)
         {
-            var directories = new List<VirtualDirectory>();
-            VirtualDirectory? directory = null;
+            var directories = new List<ArtificialDirectory>();
 
-            while (!string.IsNullOrEmpty(path))
+            while (VirtualPath.GetDirectoryName(path) is { Length: > 0 } parent)
             {
-                directory = directory is null
-                    ? new PrefixedDirectory(fs, path, fs._fs.GetDirectory("/"))
-                    : new ArtificialDirectory(fs, path, directory);
-
-                directories.Add(directory);
-                path = VirtualPath.GetDirectoryName(path);
+                directories.Add(new ArtificialDirectory(fs, parent, path));
+                path = parent;
             }
 
             return directories.ToArray();
@@ -94,6 +89,9 @@ public sealed class PrefixedFileSystem : IVirtualFileSystem
     {
         Debug.Assert(VirtualPath.IsNormalized(underlyingPath));
 
+        if (_prefix == "/")
+            return underlyingPath;
+
         if (underlyingPath == "/")
             return _prefix;
 
@@ -134,7 +132,7 @@ public sealed class PrefixedFileSystem : IVirtualFileSystem
     private sealed class ArtificialDirectory : VirtualDirectory
     {
         private readonly PrefixedFileSystem _fs;
-        private readonly VirtualDirectory _directory;
+        private readonly string _childPath;
 
         /// <inheritdoc />
         public override IVirtualFileSystem FileSystem => _fs;
@@ -144,9 +142,9 @@ public sealed class PrefixedFileSystem : IVirtualFileSystem
         /// </summary>
         /// <param name="fileSystem">The file system associated with this directory.</param>
         /// <param name="path">The path of the directory.</param>
-        /// <param name="directory">The child directory.</param>
-        public ArtificialDirectory(PrefixedFileSystem fileSystem, string path, VirtualDirectory directory) : base(path) =>
-            (_fs, _directory) = (fileSystem, directory);
+        /// <param name="childPath">The path of the child directory.</param>
+        public ArtificialDirectory(PrefixedFileSystem fileSystem, string path, string childPath) : base(path) =>
+            (_fs, _childPath) = (fileSystem, childPath);
 
         /// <inheritdoc />
         protected override ValueTask<VirtualNodeProperties?> GetPropertiesCoreAsync(CancellationToken cancellationToken) =>
@@ -162,7 +160,7 @@ public sealed class PrefixedFileSystem : IVirtualFileSystem
 
         /// <inheritdoc />
         protected override IAsyncEnumerable<VirtualNode> GetFileNodesCoreAsync(CancellationToken cancellationToken) =>
-            new VirtualNode[] { _directory }.ToAsyncEnumerable(cancellationToken);
+            new VirtualNode[] { _fs.GetDirectory(_childPath) }.ToAsyncEnumerable(cancellationToken);
     }
 
     #endregion

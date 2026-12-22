@@ -63,6 +63,34 @@ public class PrefixedFileSystemTests : VirtualFileSystemSpecificationTests
     }
 
     [Test]
+    public async Task GetFileNodesAsync_RootPrefixWithPattern_ReturnsUnderlyingPaths()
+    {
+        using var inner = new PhysicalFileSystem(_storage.Root);
+        using var fs = new PrefixedFileSystem("/", inner);
+
+        var expected = await inner.GetFileNodesAsync("/", "**").Select(node => node.FullName).ToListAsync();
+        var actual = await fs.GetFileNodesAsync("/", "**").Select(node => node.FullName).ToListAsync();
+
+        Assert.That(actual, Is.Not.Empty);
+        Assert.That(actual, Is.EquivalentTo(expected));
+    }
+
+    [Test]
+    public async Task ExistsAsync_PrefixDirectoryCreatedLater_ReturnsTrue()
+    {
+        using var storage = new TempFileStorage();
+        using var fs = new PrefixedFileSystem("/bin/app", new PhysicalFileSystem(Path.Join(storage.Root, "missing")));
+
+        Assert.That(await fs.DirectoryExistsAsync("/bin/app"), Is.False);
+        Assert.That(await (await fs.GetDirectoriesAsync("/bin").SingleAsync()).ExistsAsync(), Is.False);
+
+        await fs.WriteAsync("/bin/app/file.txt", Stream.Null);
+
+        Assert.That(await fs.DirectoryExistsAsync("/bin/app"), Is.True);
+        Assert.That(await (await fs.GetDirectoriesAsync("/bin").SingleAsync()).ExistsAsync(), Is.True);
+    }
+
+    [Test]
     public async Task File_Create_InsideArtificialDirectory_ThrowsException()
     {
         using var fs = GetFileSystem();
