@@ -96,9 +96,12 @@ internal sealed class S3Directory : VirtualDirectory
                 foreach (var prefix in response.CommonPrefixes)
                     yield return new S3Directory(_fs, VirtualPath.Normalize(prefix));
 
+            // An object whose key ends with a slash represents a directory.
+            // The S3 console, for example, creates such an object for a new folder.
             if (response.S3Objects is not null)
                 foreach (var obj in response.S3Objects)
-                    yield return CreateVirtualFile(obj);
+                    if (!obj.Key.EndsWith('/'))
+                        yield return CreateVirtualFile(obj);
 
             request.ContinuationToken = response.NextContinuationToken;
         }
@@ -123,7 +126,8 @@ internal sealed class S3Directory : VirtualDirectory
 
             if (response.S3Objects is not null)
                 foreach (var obj in response.S3Objects)
-                    yield return CreateVirtualFile(obj);
+                    if (!obj.Key.EndsWith('/'))
+                        yield return CreateVirtualFile(obj);
 
             request.ContinuationToken = response.NextContinuationToken;
         }
@@ -191,7 +195,7 @@ internal sealed class S3Directory : VirtualDirectory
                 foreach (var obj in response.S3Objects)
                 {
                     var path = VirtualPath.Normalize(obj.Key);
-                    var directoryPath = VirtualPath.GetDirectoryName(path);
+                    var directoryPath = obj.Key.EndsWith('/') ? path : VirtualPath.GetDirectoryName(path);
 
                     while (directoryPath.Length != 0 && directories.Add(directoryPath))
                     {
@@ -208,8 +212,9 @@ internal sealed class S3Directory : VirtualDirectory
                         directoryPath = VirtualPath.GetDirectoryName(directoryPath);
                     }
 
-                    if (IsMatched(obj.Key.AsSpan(request.Prefix.Length), patterns, excludes))
-                        yield return CreateVirtualFile(obj, path);
+                    if (!obj.Key.EndsWith('/'))
+                        if (IsMatched(obj.Key.AsSpan(request.Prefix.Length), patterns, excludes))
+                            yield return CreateVirtualFile(obj, path);
                 }
             }
 
@@ -246,8 +251,9 @@ internal sealed class S3Directory : VirtualDirectory
 
             if (response.S3Objects is not null)
                 foreach (var obj in response.S3Objects)
-                    if (IsMatched(obj.Key.AsSpan(request.Prefix.Length), patterns, excludes))
-                        yield return CreateVirtualFile(obj);
+                    if (!obj.Key.EndsWith('/'))
+                        if (IsMatched(obj.Key.AsSpan(request.Prefix.Length), patterns, excludes))
+                            yield return CreateVirtualFile(obj);
 
             request.ContinuationToken = response.NextContinuationToken;
         }
@@ -289,8 +295,8 @@ internal sealed class S3Directory : VirtualDirectory
             {
                 foreach (var obj in response.S3Objects)
                 {
-                    var directoryPath = VirtualPath.GetDirectoryName(
-                        VirtualPath.Normalize(obj.Key));
+                    var path = VirtualPath.Normalize(obj.Key);
+                    var directoryPath = obj.Key.EndsWith('/') ? path : VirtualPath.GetDirectoryName(path);
 
                     while (directoryPath.Length != 0 && directories.Add(directoryPath))
                     {
