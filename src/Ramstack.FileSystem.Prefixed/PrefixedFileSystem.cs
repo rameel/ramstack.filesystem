@@ -94,6 +94,9 @@ public sealed class PrefixedFileSystem : IVirtualFileSystem
     {
         Debug.Assert(VirtualPath.IsNormalized(underlyingPath));
 
+        if (_prefix == "/")
+            return underlyingPath;
+
         if (underlyingPath == "/")
             return _prefix;
 
