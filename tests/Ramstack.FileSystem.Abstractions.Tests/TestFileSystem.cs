@@ -1,11 +1,10 @@
+using System.Runtime.CompilerServices;
 using System.Text;
-
-using Ramstack.FileSystem.Null;
 
 namespace Ramstack.FileSystem;
 
 /// <summary>
-/// Represents an in-memory file system that records the copy operations it performs.
+/// Represents an in-memory file system that records the copy operations and counts the requests for properties.
 /// </summary>
 internal sealed class TestFileSystem : IVirtualFileSystem
 {
@@ -15,6 +14,11 @@ internal sealed class TestFileSystem : IVirtualFileSystem
     /// Gets the performed copy operations.
     /// </summary>
     public List<string> Copies { get; } = [];
+
+    /// <summary>
+    /// Gets the number of requests for the properties of files and directories.
+    /// </summary>
+    public int PropertyRequests { get; private set; }
 
     /// <inheritdoc />
     public bool IsReadOnly { get; init; }
@@ -28,16 +32,61 @@ internal sealed class TestFileSystem : IVirtualFileSystem
 
     /// <inheritdoc />
     public VirtualFile GetFile(string path) =>
-        new TestFile(this, VirtualPath.Normalize(path));
+        new TestFile(this, VirtualPath.Normalize(path), properties: null);
 
     /// <inheritdoc />
     public VirtualDirectory GetDirectory(string path) =>
-        new NotFoundDirectory(this, path);
+        new TestDirectory(this, VirtualPath.Normalize(path));
 
     /// <inheritdoc />
     public void Dispose()
     {
     }
+
+    private VirtualNodeProperties? GetFileProperties(string path)
+    {
+        return _files.TryGetValue(path, out var content)
+            ? VirtualNodeProperties.CreateFileProperties(default, default, default, content.Length)
+            : null;
+    }
+
+    #region Inner type: TestDirectory
+
+    private sealed class TestDirectory : VirtualDirectory
+    {
+        private readonly TestFileSystem _fs;
+
+        public override IVirtualFileSystem FileSystem => _fs;
+
+        public TestDirectory(TestFileSystem fileSystem, string path) : base(path) =>
+            _fs = fileSystem;
+
+        protected override ValueTask<VirtualNodeProperties?> GetPropertiesCoreAsync(CancellationToken cancellationToken)
+        {
+            _fs.PropertyRequests++;
+
+            var exists = _fs._files.Keys.Any(path => path.StartsWith(FullName + "/", StringComparison.Ordinal));
+            return new ValueTask<VirtualNodeProperties?>(exists ? VirtualNodeProperties.None : null);
+        }
+
+        protected override ValueTask CreateCoreAsync(CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        protected override ValueTask DeleteCoreAsync(CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        protected override async IAsyncEnumerable<VirtualNode> GetFileNodesCoreAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            await Task.CompletedTask;
+
+            // As in a real storage, the listed files already have their properties.
+            foreach (var path in _fs._files.Keys)
+                if (VirtualPath.GetDirectoryName(path) == FullName)
+                    yield return new TestFile(_fs, path, _fs.GetFileProperties(path));
+        }
+    }
+
+    #endregion
 
     #region Inner type: TestFile
 
@@ -47,16 +96,13 @@ internal sealed class TestFileSystem : IVirtualFileSystem
 
         public override IVirtualFileSystem FileSystem => _fs;
 
-        public TestFile(TestFileSystem fileSystem, string path) : base(path) =>
+        public TestFile(TestFileSystem fileSystem, string path, VirtualNodeProperties? properties) : base(path, properties) =>
             _fs = fileSystem;
 
         protected override ValueTask<VirtualNodeProperties?> GetPropertiesCoreAsync(CancellationToken cancellationToken)
         {
-            var properties = _fs._files.TryGetValue(FullName, out var content)
-                ? VirtualNodeProperties.CreateFileProperties(default, default, default, content.Length)
-                : null;
-
-            return new ValueTask<VirtualNodeProperties?>(properties);
+            _fs.PropertyRequests++;
+            return new ValueTask<VirtualNodeProperties?>(_fs.GetFileProperties(FullName));
         }
 
         protected override ValueTask<Stream> OpenReadCoreAsync(CancellationToken cancellationToken) =>

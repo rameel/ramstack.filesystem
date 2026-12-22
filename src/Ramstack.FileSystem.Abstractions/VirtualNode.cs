@@ -86,10 +86,12 @@ public abstract class VirtualNode
     /// </returns>
     public ValueTask<VirtualNodeProperties> GetPropertiesAsync(bool refresh, CancellationToken cancellationToken = default)
     {
-        var properties = _properties;
-        return refresh || properties is null
-            ? GetPropertiesImpl(cancellationToken)
-            : new ValueTask<VirtualNodeProperties>(properties);
+        if (refresh)
+            Refresh();
+
+        return TryGetProperties(out var properties)
+            ? new ValueTask<VirtualNodeProperties>(properties)
+            : GetPropertiesImpl(cancellationToken);
 
         async ValueTask<VirtualNodeProperties> GetPropertiesImpl(CancellationToken token) =>
             _properties = await GetPropertiesCoreAsync(token).ConfigureAwait(false) ?? VirtualNodeProperties.Unavailable;
@@ -122,7 +124,7 @@ public abstract class VirtualNode
     /// The task result is <see langword="true"/> if the file or directory exists; otherwise, <see langword="false"/>.
     /// </returns>
     protected virtual async ValueTask<bool> ExistsCoreAsync(CancellationToken cancellationToken) =>
-        (await GetPropertiesAsync(refresh: true, cancellationToken).ConfigureAwait(false)).Exists;
+        (await GetPropertiesAsync(refresh: false, cancellationToken).ConfigureAwait(false)).Exists;
 
     /// <summary>
     /// Attempts to retrieve the current properties of the file or directory.
