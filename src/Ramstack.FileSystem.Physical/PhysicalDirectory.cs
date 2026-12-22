@@ -88,7 +88,7 @@ internal sealed class PhysicalDirectory : VirtualDirectory
             ? new FileSystemEnumerable<VirtualNode>(_physicalPath, FindTransform, s_defaultOptions)
             : Enumerable.Empty<VirtualNode>();
 
-        return nodes.ToAsyncEnumerable();
+        return nodes.ToAsyncEnumerable(cancellationToken);
 
         VirtualNode FindTransform(ref FileSystemEntry entry)
         {
@@ -114,7 +114,7 @@ internal sealed class PhysicalDirectory : VirtualDirectory
             };
         }
 
-        return nodes.ToAsyncEnumerable();
+        return nodes.ToAsyncEnumerable(cancellationToken);
 
         VirtualFile FindTransform(ref FileSystemEntry entry)
         {
@@ -140,7 +140,7 @@ internal sealed class PhysicalDirectory : VirtualDirectory
             };
         }
 
-        return nodes.ToAsyncEnumerable();
+        return nodes.ToAsyncEnumerable(cancellationToken);
 
         VirtualDirectory FindTransform(ref FileSystemEntry entry)
         {

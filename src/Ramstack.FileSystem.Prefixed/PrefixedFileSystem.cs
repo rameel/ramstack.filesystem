@@ -162,7 +162,7 @@ public sealed class PrefixedFileSystem : IVirtualFileSystem
 
         /// <inheritdoc />
         protected override IAsyncEnumerable<VirtualNode> GetFileNodesCoreAsync(CancellationToken cancellationToken) =>
-            new VirtualNode[] { _directory }.ToAsyncEnumerable();
+            new VirtualNode[] { _directory }.ToAsyncEnumerable(cancellationToken);
     }
 
     #endregion

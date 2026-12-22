@@ -62,6 +62,24 @@ public class WriteablePhysicalFileSystemTests : VirtualFileSystemSpecificationTe
         Assert.That(await source.ReadAllTextAsync(), Is.EqualTo(content));
     }
 
+    [Test]
+    public async Task GetFileNodesAsync_CanceledDuringEnumeration_ThrowsOperationCanceledException([Values] bool cancelMethodToken)
+    {
+        using var fs = GetFileSystem();
+        using var methodSource = new CancellationTokenSource();
+        using var enumeratorSource = new CancellationTokenSource();
+
+        await using var enumerator = fs
+            .GetDirectory("/project")
+            .GetFileNodesAsync(methodSource.Token)
+            .GetAsyncEnumerator(enumeratorSource.Token);
+
+        Assert.That(await enumerator.MoveNextAsync(), Is.True);
+
+        (cancelMethodToken ? methodSource : enumeratorSource).Cancel();
+        Assert.That(async () => await enumerator.MoveNextAsync(), Throws.InstanceOf<OperationCanceledException>());
+    }
+
     [OneTimeTearDown]
     public void Cleanup() =>
         _storage.Dispose();

@@ -39,7 +39,7 @@ public sealed class NotFoundDirectory : VirtualDirectory
 
     /// <inheritdoc />
     protected override IAsyncEnumerable<VirtualNode> GetFileNodesCoreAsync(CancellationToken cancellationToken) =>
-        Array.Empty<VirtualNode>().ToAsyncEnumerable();
+        Array.Empty<VirtualNode>().ToAsyncEnumerable(cancellationToken);
 
     [DoesNotReturn]
     private static void Error_UnauthorizedAccess(string path) =>
