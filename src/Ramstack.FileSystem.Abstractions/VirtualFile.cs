@@ -52,6 +52,10 @@ public abstract class VirtualFile : VirtualNode
     /// A <see cref="ValueTask{TResult}"/> representing the asynchronous operation,
     /// with a result of type <see cref="Stream"/> for writing to the file.
     /// </returns>
+    /// <remarks>
+    /// If the file does not exist, it is created along with the missing parent directories; otherwise, its content is replaced.
+    /// The written content is guaranteed to be available only after the stream is closed.
+    /// </remarks>
     public ValueTask<Stream> OpenWriteAsync(CancellationToken cancellationToken = default)
     {
         EnsureWritable();
@@ -71,9 +75,10 @@ public abstract class VirtualFile : VirtualNode
     /// </returns>
     /// <remarks>
     /// <list type="bullet">
-    ///   <item><description>If the file does not exist, it will be created.</description></item>
+    ///   <item><description>If the file does not exist, it will be created along with the missing parent directories.</description></item>
     ///   <item><description>If the file exists and <paramref name="overwrite"/> is <see langword="true"/>, the existing file will be overwritten.</description></item>
-    ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, an exception will be thrown.</description></item>
+    ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, an exception will be thrown.
+    ///   If several calls try to create the same file at the same time, at most one of them succeeds.</description></item>
     /// </list>
     /// </remarks>
     public ValueTask WriteAsync(Stream stream, bool overwrite, CancellationToken cancellationToken = default)
@@ -86,6 +91,7 @@ public abstract class VirtualFile : VirtualNode
 
     /// <summary>
     /// Asynchronously deletes the current file.
+    /// A missing file is not considered an error.
     /// </summary>
     /// <param name="cancellationToken">An optional cancellation token to cancel the operation. Defaults to <see cref="CancellationToken.None"/>.</param>
     /// <returns>
@@ -110,9 +116,10 @@ public abstract class VirtualFile : VirtualNode
     /// </returns>
     /// <remarks>
     /// <list type="bullet">
-    ///   <item><description>If the file does not exist, it will be created.</description></item>
+    ///   <item><description>If the file does not exist, it will be created along with the missing parent directories.</description></item>
     ///   <item><description>If the file exists and <paramref name="overwrite"/> is <see langword="true"/>, the existing file will be overwritten.</description></item>
     ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, an exception will be thrown.</description></item>
+    ///   <item><description>If the source and the destination are known to be the same file, <see cref="IOException"/> will be thrown.</description></item>
     /// </list>
     /// </remarks>
     public ValueTask CopyToAsync(string destinationPath, bool overwrite, CancellationToken cancellationToken = default)
@@ -132,9 +139,10 @@ public abstract class VirtualFile : VirtualNode
     /// </returns>
     /// <remarks>
     /// <list type="bullet">
-    ///   <item><description>If the file does not exist, it will be created.</description></item>
+    ///   <item><description>If the file does not exist, it will be created along with the missing parent directories.</description></item>
     ///   <item><description>If the file exists and <paramref name="overwrite"/> is <see langword="true"/>, the existing file will be overwritten.</description></item>
     ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, an exception will be thrown.</description></item>
+    ///   <item><description>If the source and the destination are known to be the same file, <see cref="IOException"/> will be thrown.</description></item>
     /// </list>
     /// </remarks>
     public ValueTask CopyToAsync(VirtualFile destination, bool overwrite, CancellationToken cancellationToken = default)
@@ -163,6 +171,9 @@ public abstract class VirtualFile : VirtualNode
     /// A <see cref="ValueTask{TResult}"/> representing the asynchronous operation,
     /// with a result of type <see cref="Stream"/> for writing to the file.
     /// </returns>
+    /// <remarks>
+    /// If the file does not exist, it must be created along with the missing parent directories; otherwise, its content must be replaced.
+    /// </remarks>
     protected abstract ValueTask<Stream> OpenWriteCoreAsync(CancellationToken cancellationToken);
 
     /// <summary>
@@ -177,15 +188,17 @@ public abstract class VirtualFile : VirtualNode
     /// </returns>
     /// <remarks>
     /// <list type="bullet">
-    ///   <item><description>If the file does not exist, it must be created.</description></item>
+    ///   <item><description>If the file does not exist, it must be created along with the missing parent directories.</description></item>
     ///   <item><description>If the file exists and <paramref name="overwrite"/> is <see langword="true"/>, the existing file must be overwritten.</description></item>
-    ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, an exception must be thrown.</description></item>
+    ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, an exception must be thrown.
+    ///   If several calls try to create the same file at the same time, at most one of them must succeed.</description></item>
     /// </list>
     /// </remarks>
     protected abstract ValueTask WriteCoreAsync(Stream stream, bool overwrite, CancellationToken cancellationToken);
 
     /// <summary>
     /// Core implementation for asynchronously deleting the current file.
+    /// A missing file must not be considered an error.
     /// </summary>
     /// <param name="cancellationToken">An optional cancellation token to cancel the operation.</param>
     /// <returns>
@@ -204,7 +217,7 @@ public abstract class VirtualFile : VirtualNode
     /// </returns>
     /// <remarks>
     /// <list type="bullet">
-    ///   <item><description>If the file does not exist, it must be created.</description></item>
+    ///   <item><description>If the file does not exist, it must be created along with the missing parent directories.</description></item>
     ///   <item><description>If the file exists and <paramref name="overwrite"/> is <see langword="true"/>, the existing file must be overwritten.</description></item>
     ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, an exception must be thrown.</description></item>
     /// </list>
@@ -226,7 +239,7 @@ public abstract class VirtualFile : VirtualNode
     /// </returns>
     /// <remarks>
     /// <list type="bullet">
-    ///   <item><description>If the file does not exist, it must be created.</description></item>
+    ///   <item><description>If the file does not exist, it must be created along with the missing parent directories.</description></item>
     ///   <item><description>If the file exists and <paramref name="overwrite"/> is <see langword="true"/>, the existing file must be overwritten.</description></item>
     ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, an exception must be thrown.</description></item>
     /// </list>
@@ -246,12 +259,12 @@ public abstract class VirtualFile : VirtualNode
     /// </returns>
     /// <remarks>
     /// <para>
-    /// The method is used to reject copying a file to itself. The default implementation compares the file systems
-    /// and the paths. Override it if different file system instances can provide access to the same file.
+    ///   The method is used to reject copying a file to itself. The default implementation compares the file systems
+    ///   and the paths. Override it if different file system instances can provide access to the same file.
     /// </para>
     /// <para>
-    /// The implementation should not access the storage. It should return <see langword="true"/> only if the files
-    /// are certainly the same, because otherwise a valid copy operation would be rejected.
+    ///   The implementation should not access the storage. It should return <see langword="true"/> only if the files
+    ///   are certainly the same, because otherwise a valid copy operation would be rejected.
     /// </para>
     /// </remarks>
     protected virtual bool IsSameFile(VirtualFile other) =>
@@ -282,16 +295,17 @@ public abstract class VirtualFile : VirtualNode
     /// </returns>
     /// <remarks>
     /// <para>
-    /// The returned file can be a wrapper as well. To get the innermost file, use <see cref="GetUnderlyingFileAsync"/>.
+    ///   The returned file can be a wrapper as well. To get the innermost file, use <see cref="GetUnderlyingFileAsync"/>.
     /// </para>
     /// <para>
-    /// Override the method in a file system that provides access to files of another one. It allows copying
-    /// to be performed by the file system that stores the file. In this case, the <c>CopyToCoreAsync</c> methods
-    /// of the current file are not called.
+    ///   Override the method in a file system that provides access to files of another one. It allows copying
+    ///   to be performed by the file system that stores the file. In this case, the <c>CopyToCoreAsync</c> methods
+    ///   of the current file are not called.
     /// </para>
     /// <para>
-    /// Return <see langword="null"/> if the wrapped file can't be used in place of the current one,
-    /// for example, if the content is transformed or access to the file is restricted.
+    ///   Return <see langword="null"/> if the wrapped file can't be used in place of the current one,
+    ///   for example, if the content is transformed, access to the file is restricted, or changes to the file
+    ///   are stored in another file system.
     /// </para>
     /// </remarks>
     protected virtual ValueTask<VirtualFile?> GetUnderlyingFileCoreAsync(CancellationToken cancellationToken) =>

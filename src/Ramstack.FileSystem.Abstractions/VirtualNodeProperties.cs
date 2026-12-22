@@ -20,16 +20,19 @@ public sealed class VirtualNodeProperties
 
     /// <summary>
     /// Gets the time when the current file or directory was created.
+    /// Returns the <see langword="default"/> value if the time is unknown.
     /// </summary>
     public DateTimeOffset CreationTime { get; }
 
     /// <summary>
     /// Gets the time when the current file or directory was last accessed.
+    /// Returns the <see langword="default"/> value if the time is unknown.
     /// </summary>
     public DateTimeOffset LastAccessTime { get; }
 
     /// <summary>
     /// Gets the time when the current file or directory was last modified.
+    /// Returns the <see langword="default"/> value if the time is unknown.
     /// </summary>
     public DateTimeOffset LastWriteTime { get; }
 

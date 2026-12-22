@@ -6,6 +6,16 @@ namespace Ramstack.FileSystem;
 /// <summary>
 /// Represents a virtual directory within a specified file system.
 /// </summary>
+/// <remarks>
+/// <para>
+///   Enumerating a missing directory returns no items. The order of the returned items is not guaranteed.
+/// </para>
+/// <para>
+///   In some storages, such as Amazon S3, directories exist only as parts of file paths. For such a storage,
+///   <see cref="VirtualNode.ExistsAsync"/> can return <see langword="true"/> for any directory,
+///   and <see cref="CreateAsync"/> can do nothing.
+/// </para>
+/// </remarks>
 [DebuggerDisplay("{FullName,nq}")]
 public abstract class VirtualDirectory : VirtualNode
 {
@@ -48,6 +58,7 @@ public abstract class VirtualDirectory : VirtualNode
 
     /// <summary>
     /// Asynchronously creates the current directory.
+    /// An existing directory is not considered an error.
     /// </summary>
     /// <param name="cancellationToken">An optional cancellation token to cancel the operation. Defaults to <see cref="CancellationToken.None"/>.</param>
     /// <returns>
@@ -63,6 +74,7 @@ public abstract class VirtualDirectory : VirtualNode
 
     /// <summary>
     /// Asynchronously deletes the current directory, including all its subdirectories and files.
+    /// A missing directory is not considered an error.
     /// </summary>
     /// <param name="cancellationToken">An optional cancellation token to cancel the operation. Defaults to <see cref="CancellationToken.None"/>.</param>
     /// <returns>
@@ -156,6 +168,7 @@ public abstract class VirtualDirectory : VirtualNode
 
     /// <summary>
     /// Core implementation for asynchronously creating the current directory.
+    /// An existing directory must not be considered an error.
     /// </summary>
     /// <param name="cancellationToken">An optional cancellation token to cancel the operation.</param>
     /// <returns>
@@ -165,6 +178,7 @@ public abstract class VirtualDirectory : VirtualNode
 
     /// <summary>
     /// Core implementation for asynchronously deleting the current directory, including all its subdirectories and files.
+    /// A missing directory must not be considered an error.
     /// </summary>
     /// <param name="cancellationToken">An optional cancellation token to cancel the operation.</param>
     /// <returns>
