@@ -26,7 +26,7 @@ internal sealed class SubFile : VirtualFile
 
     /// <inheritdoc />
     protected override ValueTask<VirtualNodeProperties?> GetPropertiesCoreAsync(CancellationToken cancellationToken) =>
-        _file.GetPropertiesAsync(refresh: true, cancellationToken)!;
+        _file.GetPropertiesAsync(cancellationToken)!;
 
     /// <inheritdoc />
     protected override ValueTask<bool> ExistsCoreAsync(CancellationToken cancellationToken) =>

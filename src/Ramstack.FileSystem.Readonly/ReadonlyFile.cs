@@ -25,7 +25,7 @@ internal sealed class ReadonlyFile : VirtualFile
 
     /// <inheritdoc />
     protected override ValueTask<VirtualNodeProperties?> GetPropertiesCoreAsync(CancellationToken cancellationToken) =>
-        _file.GetPropertiesAsync(true, cancellationToken)!;
+        _file.GetPropertiesAsync(cancellationToken)!;
 
     /// <inheritdoc />
     protected override ValueTask<bool> ExistsCoreAsync(CancellationToken cancellationToken) =>
