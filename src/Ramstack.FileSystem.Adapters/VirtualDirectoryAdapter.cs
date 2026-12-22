@@ -70,7 +70,7 @@ internal sealed class VirtualDirectoryAdapter : VirtualDirectory
     /// <inheritdoc />
     protected override IAsyncEnumerable<VirtualNode> GetFileNodesCoreAsync(CancellationToken cancellationToken)
     {
-        return GetFileNodes().ToAsyncEnumerable();
+        return GetFileNodes().ToAsyncEnumerable(cancellationToken);
 
         IEnumerable<VirtualNode> GetFileNodes()
         {
@@ -87,7 +87,7 @@ internal sealed class VirtualDirectoryAdapter : VirtualDirectory
     /// <inheritdoc />
     protected override IAsyncEnumerable<VirtualFile> GetFilesCoreAsync(CancellationToken cancellationToken)
     {
-        return GetFiles().ToAsyncEnumerable();
+        return GetFiles().ToAsyncEnumerable(cancellationToken);
 
         IEnumerable<VirtualFile> GetFiles()
         {
@@ -103,7 +103,7 @@ internal sealed class VirtualDirectoryAdapter : VirtualDirectory
     /// <inheritdoc />
     protected override IAsyncEnumerable<VirtualDirectory> GetDirectoriesCoreAsync(CancellationToken cancellationToken)
     {
-        return GetDirectories().ToAsyncEnumerable();
+        return GetDirectories().ToAsyncEnumerable(cancellationToken);
 
         IEnumerable<VirtualDirectory> GetDirectories()
         {

@@ -1013,6 +1013,29 @@ public abstract class VirtualFileSystemSpecificationTests
     }
 
     [Test]
+    public void GetFileNodesAsync_CanceledToken_ThrowsOperationCanceledException([Values("/", "/project")] string path)
+    {
+        using var fs = GetFileSystem();
+
+        var directory = fs.GetDirectory(path);
+        var token = new CancellationToken(canceled: true);
+
+        Assert.Multiple(() =>
+        {
+            AssertCanceled(directory.GetFileNodesAsync(token));
+            AssertCanceled(directory.GetFilesAsync(token));
+            AssertCanceled(directory.GetDirectoriesAsync(token));
+
+            AssertCanceled(directory.GetFileNodesAsync(["**"], excludes: null, token));
+            AssertCanceled(directory.GetFilesAsync(["**"], excludes: null, token));
+            AssertCanceled(directory.GetDirectoriesAsync(["**"], excludes: null, token));
+        });
+
+        static void AssertCanceled(IAsyncEnumerable<VirtualNode> nodes) =>
+            Assert.That(async () => await nodes.CountAsync(), Throws.InstanceOf<OperationCanceledException>());
+    }
+
+    [Test]
     public async Task Directory_Create_For_ExistingDirectory()
     {
         using var fs = GetFileSystem();
