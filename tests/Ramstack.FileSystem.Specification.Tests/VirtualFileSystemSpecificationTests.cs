@@ -287,6 +287,49 @@ public abstract class VirtualFileSystemSpecificationTests
     }
 
     [Test]
+    public async Task WriteAsync_PartiallyReadStream_WritesRemainder()
+    {
+        using var fs = GetFileSystem();
+
+        if (fs.IsReadOnly)
+            return;
+
+        var file = fs.GetFile("/project/5d0c7a12_remainder.txt");
+
+        var stream = new MemoryStream("Hello, World!"u8.ToArray());
+        stream.Position = 7;
+
+        await file.WriteAsync(stream);
+
+        Assert.That(await file.ReadAllTextAsync(), Is.EqualTo("World!"));
+        Assert.That(stream.CanRead, Is.True);
+
+        await file.DeleteAsync();
+    }
+
+    [Test]
+    public async Task WriteAsync_NonSeekableStream_WritesContent()
+    {
+        using var fs = GetFileSystem();
+
+        if (fs.IsReadOnly)
+            return;
+
+        var file = fs.GetFile("/project/8e41f6b3_non_seekable.txt");
+
+        await file.WriteAsync(new NonSeekableStream("Hello, World!"u8.ToArray()));
+        Assert.That(await file.ReadAllTextAsync(), Is.EqualTo("Hello, World!"));
+
+        Assert.That(
+            async () => await file.WriteAsync(new NonSeekableStream("Another content"u8.ToArray()), overwrite: false),
+            Throws.Exception);
+
+        Assert.That(await file.ReadAllTextAsync(), Is.EqualTo("Hello, World!"));
+
+        await file.DeleteAsync();
+    }
+
+    [Test]
     public async Task File_OpenWrite_NoWrite_CreatesFile()
     {
         using var fs = GetFileSystem();
@@ -1132,4 +1175,28 @@ public abstract class VirtualFileSystemSpecificationTests
     /// A <see cref="DirectoryInfo"/> object that points to the root of the test directory.
     /// </returns>
     protected abstract DirectoryInfo GetDirectoryInfo();
+
+    #region Inner type: NonSeekableStream
+
+    /// <summary>
+    /// Represents a memory stream that doesn't support seeking.
+    /// </summary>
+    /// <param name="buffer">The content of the stream.</param>
+    private sealed class NonSeekableStream(byte[] buffer) : MemoryStream(buffer)
+    {
+        public override bool CanSeek => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override long Seek(long offset, SeekOrigin loc) =>
+            throw new NotSupportedException();
+    }
+
+    #endregion
 }

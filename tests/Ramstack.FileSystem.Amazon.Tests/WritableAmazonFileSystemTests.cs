@@ -365,27 +365,46 @@ public class WritableAmazonFileSystemTests : VirtualFileSystemSpecificationTests
         Assert.That(await source.ReadAllTextAsync(), Is.EqualTo(content));
     }
 
+    [Test]
+    public async Task CopyToAsync_AnotherServer_CopiesContent()
+    {
+        // The file system compares servers by URL, so another host name is treated as another server.
+        using var fs1 = CreateFileSystem("127.0.0.1", _storageName);
+        using var fs2 = GetFileSystem();
+
+        var source = fs1.GetFile("/project/README.md");
+        var destination = fs2.GetFile("/project/README - Another server.md");
+
+        await source.CopyToAsync(destination);
+
+        Assert.That(await destination.ReadAllTextAsync(), Is.EqualTo(await source.ReadAllTextAsync()));
+        await destination.DeleteAsync();
+    }
+
     protected override AmazonS3FileSystem GetFileSystem() =>
         CreateFileSystem(_storageName);
 
     protected override DirectoryInfo GetDirectoryInfo() =>
         new DirectoryInfo(_storage.Root);
 
-    private AmazonS3FileSystem CreateFileSystem(string storageName)
+    private AmazonS3FileSystem CreateFileSystem(string storageName) =>
+        CreateFileSystem("localhost", storageName);
+
+    private AmazonS3FileSystem CreateFileSystem(string host, string storageName)
     {
         _buckets.Add(storageName);
 
-        return new AmazonS3FileSystem(CreateClient(), bucketName: storageName);
+        return new AmazonS3FileSystem(CreateClient(host), bucketName: storageName);
     }
 
-    private static AmazonS3Client CreateClient()
+    private static AmazonS3Client CreateClient(string host = "localhost")
     {
         return new AmazonS3Client(
             new BasicAWSCredentials("rustfsadmin", "rustfsadmin"),
             new AmazonS3Config
             {
                 RegionEndpoint = RegionEndpoint.USEast1,
-                ServiceURL = "http://localhost:9000",
+                ServiceURL = $"http://{host}:9000",
                 ForcePathStyle = true
             });
     }
