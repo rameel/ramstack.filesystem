@@ -4,6 +4,10 @@ namespace Ramstack.FileSystem.Composite;
 /// Represents an implementation of <see cref="IVirtualFileSystem"/> that combines multiple file systems
 /// into a single composite file system.
 /// </summary>
+/// <remarks>
+/// A directory exists if at least one of the underlying file systems contains it.
+/// The root directory always exists.
+/// </remarks>
 public sealed partial class CompositeFileSystem : IVirtualFileSystem
 {
     /// <summary>
