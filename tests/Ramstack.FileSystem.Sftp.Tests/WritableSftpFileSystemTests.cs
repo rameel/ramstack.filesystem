@@ -89,6 +89,82 @@ public class WritableSftpFileSystemTests : VirtualFileSystemSpecificationTests
     }
 
     [Test]
+    public async Task CopyToAsync_SameFileThroughAnotherInstance_ThrowsAndKeepsContent([Values] bool overwrite)
+    {
+        using var fs = GetFileSystem();
+        using var anotherFs = GetFileSystem();
+        using var sftp = SftpTestServer.CreateFileSystem();
+
+        var data = RandomNumberGenerator.GetBytes(100_000);
+        await fs.WriteAsync("/same-file.bin", new MemoryStream(data));
+
+        var file = fs.GetFile("/same-file.bin");
+        var sftpFile = sftp.GetFile($"{_root}/same-file.bin");
+
+        await AssertCopyThrowsAsync(file, anotherFs.GetFile("/same-file.bin"));
+        await AssertCopyThrowsAsync(file, sftpFile);
+        await AssertCopyThrowsAsync(sftpFile, file);
+
+        await file.DeleteAsync();
+
+        async Task AssertCopyThrowsAsync(VirtualFile source, VirtualFile destination)
+        {
+            Assert.That(
+                async () => await source.CopyToAsync(destination, overwrite),
+                Throws.InstanceOf<IOException>());
+
+            Assert.That(await file.ReadAllBytesAsync(), Is.EqualTo(data));
+        }
+    }
+
+    [Test]
+    public async Task CopyToAsync_SymbolicLinkToDestination_KeepsContent()
+    {
+        using var fs = GetFileSystem();
+
+        var data = RandomNumberGenerator.GetBytes(100_000);
+        await fs.WriteAsync("/linked/file.bin", new MemoryStream(data));
+
+        using (var client = SftpTestServer.CreateClient())
+        {
+            await client.ConnectAsync(CancellationToken.None);
+            client.SymbolicLink($"{_root}/linked/file.bin", $"{_root}/linked/link.bin");
+        }
+
+        await fs.GetFile("/linked/link.bin").CopyToAsync("/linked/file.bin", overwrite: true);
+        Assert.That(await fs.ReadAllBytesAsync("/linked/file.bin"), Is.EqualTo(data));
+
+        await fs.GetFile("/linked/file.bin").CopyToAsync("/linked/link.bin", overwrite: true);
+        Assert.That(await fs.ReadAllBytesAsync("/linked/file.bin"), Is.EqualTo(data));
+
+        await fs.DeleteDirectoryAsync("/linked");
+    }
+
+    [Test]
+    public async Task CopyToAsync_DestinationWithSameSizeAndTime_ReplacesContent()
+    {
+        using var fs = GetFileSystem();
+
+        var data = RandomNumberGenerator.GetBytes(100_000);
+        await fs.WriteAsync("/similar/source.bin", new MemoryStream(data));
+        await fs.WriteAsync("/similar/destination.bin", new MemoryStream(new byte[data.Length]));
+
+        using (var client = SftpTestServer.CreateClient())
+        {
+            await client.ConnectAsync(CancellationToken.None);
+
+            var time = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            client.SetLastWriteTimeUtc($"{_root}/similar/source.bin", time);
+            client.SetLastWriteTimeUtc($"{_root}/similar/destination.bin", time);
+        }
+
+        await fs.GetFile("/similar/source.bin").CopyToAsync("/similar/destination.bin", overwrite: true);
+        Assert.That(await fs.ReadAllBytesAsync("/similar/destination.bin"), Is.EqualTo(data));
+
+        await fs.DeleteDirectoryAsync("/similar");
+    }
+
+    [Test]
     public async Task ExistsAsync_NodeOfOtherKind_ReturnsFalse()
     {
         using var fs = GetFileSystem();
