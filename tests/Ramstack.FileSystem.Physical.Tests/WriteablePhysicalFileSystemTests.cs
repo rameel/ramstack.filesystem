@@ -44,6 +44,24 @@ public class WriteablePhysicalFileSystemTests : VirtualFileSystemSpecificationTe
             Is.EqualTo(file.LastWriteTime.Offset));
     }
 
+    [Test]
+    public async Task CopyToAsync_SameFileThroughAnotherRoot_ThrowsAndKeepsContent([Values] bool overwrite)
+    {
+        using var fs1 = GetFileSystem();
+        using var fs2 = new PhysicalFileSystem(Path.Join(_storage.Root, "project") + Path.DirectorySeparatorChar);
+
+        var source = fs1.GetFile("/project/README.md");
+        var destination = fs2.GetFile("/README.md");
+        var content = await source.ReadAllTextAsync();
+
+        Assert.That(content, Is.Not.Empty);
+        Assert.That(
+            async () => await source.CopyToAsync(destination, overwrite),
+            Throws.TypeOf<IOException>().With.Message.Contains("to itself"));
+
+        Assert.That(await source.ReadAllTextAsync(), Is.EqualTo(content));
+    }
+
     [OneTimeTearDown]
     public void Cleanup() =>
         _storage.Dispose();

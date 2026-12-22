@@ -48,4 +48,8 @@ internal sealed class PrefixedFile : VirtualFile
     /// <inheritdoc />
     protected override ValueTask DeleteCoreAsync(CancellationToken cancellationToken) =>
         _file.DeleteAsync(cancellationToken);
+
+    /// <inheritdoc />
+    protected override ValueTask<VirtualFile?> GetUnderlyingFileCoreAsync(CancellationToken cancellationToken) =>
+        new ValueTask<VirtualFile?>(_file);
 }

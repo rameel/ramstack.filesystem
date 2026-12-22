@@ -119,10 +119,19 @@ internal sealed class GcsFile : VirtualFile
     /// <inheritdoc />
     protected override ValueTask CopyToCoreAsync(VirtualFile destination, bool overwrite, CancellationToken cancellationToken)
     {
-        if (destination is GcsFile file)
+        if (destination is GcsFile file && _fs.IsSameServer(file._fs))
             return CopyObjectAsync(_fs.BucketName, GetObjectName(), file._fs.BucketName, file.GetObjectName(), overwrite, cancellationToken);
 
         return base.CopyToCoreAsync(destination, overwrite, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    protected override bool IsSameFile(VirtualFile other)
+    {
+        return other is GcsFile file
+            && FullName == file.FullName
+            && _fs.BucketName == file._fs.BucketName
+            && _fs.IsSameServer(file._fs);
     }
 
     /// <summary>
@@ -148,9 +157,6 @@ internal sealed class GcsFile : VirtualFile
     /// </returns>
     private async ValueTask CopyObjectAsync(string sourceBucket, string sourceObjectName, string destinationBucket, string destinationObjectName, bool overwrite, CancellationToken cancellationToken)
     {
-        if (sourceBucket == destinationBucket && sourceObjectName == destinationObjectName)
-            throw new IOException($"Cannot copy a file '{FullName}' to itself.");
-
         var options = new CopyObjectOptions();
         if (!overwrite)
             options.IfGenerationMatch = 0;

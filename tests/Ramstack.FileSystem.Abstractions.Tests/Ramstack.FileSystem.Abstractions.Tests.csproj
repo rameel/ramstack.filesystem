@@ -21,6 +21,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Ramstack.FileSystem.Abstractions\Ramstack.FileSystem.Abstractions.csproj" />
+    <ProjectReference Include="..\..\src\Ramstack.FileSystem.Composite\Ramstack.FileSystem.Composite.csproj" />
+    <ProjectReference Include="..\..\src\Ramstack.FileSystem.Globbing\Ramstack.FileSystem.Globbing.csproj" />
+    <ProjectReference Include="..\..\src\Ramstack.FileSystem.Prefixed\Ramstack.FileSystem.Prefixed.csproj" />
+    <ProjectReference Include="..\..\src\Ramstack.FileSystem.Readonly\Ramstack.FileSystem.Readonly.csproj" />
+    <ProjectReference Include="..\..\src\Ramstack.FileSystem.Sub\Ramstack.FileSystem.Sub.csproj" />
   </ItemGroup>
 
 </Project>

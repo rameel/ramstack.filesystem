@@ -118,11 +118,7 @@ public abstract class VirtualFile : VirtualNode
     public ValueTask CopyToAsync(string destinationPath, bool overwrite, CancellationToken cancellationToken = default)
     {
         EnsureWritable();
-
-        destinationPath = VirtualPath.Normalize(destinationPath);
-        EnsureDistinctTargets(FullName, destinationPath);
-
-        return CopyToCoreAsync(destinationPath, overwrite, cancellationToken);
+        return CopyToImplAsync(FileSystem.GetFile(destinationPath), overwrite, cancellationToken);
     }
 
     /// <summary>
@@ -146,11 +142,7 @@ public abstract class VirtualFile : VirtualNode
         destination.EnsureWritable();
         destination.Refresh();
 
-        if (destination.FileSystem != FileSystem)
-            return CopyToCoreAsync(destination, overwrite, cancellationToken);
-
-        EnsureDistinctTargets(FullName, destination.FullName);
-        return CopyToCoreAsync(destination.FullName, overwrite, cancellationToken);
+        return CopyToImplAsync(destination, overwrite, cancellationToken);
     }
 
     /// <summary>
@@ -246,22 +238,116 @@ public abstract class VirtualFile : VirtualNode
     }
 
     /// <summary>
-    /// Ensures that the source and destination paths are distinct.
+    /// Determines whether the specified file is the same file as the current one.
     /// </summary>
-    /// <param name="path">The source file path.</param>
-    /// <param name="destinationPath">The destination file path.</param>
+    /// <param name="other">The file to compare with.</param>
+    /// <returns>
+    /// <see langword="true"/> if both instances are known to represent the same file; otherwise, <see langword="false"/>.
+    /// </returns>
     /// <remarks>
-    /// Distinct target validation, if the underlying file system is case-insensitive,
-    /// should be handled by the appropriate provider.
+    /// <para>
+    /// The method is used to reject copying a file to itself. The default implementation compares the file systems
+    /// and the paths. Override it if different file system instances can provide access to the same file.
+    /// </para>
+    /// <para>
+    /// The implementation should not access the storage. It should return <see langword="true"/> only if the files
+    /// are certainly the same, because otherwise a valid copy operation would be rejected.
+    /// </para>
     /// </remarks>
-    private static void EnsureDistinctTargets(string path, string destinationPath)
-    {
-        // Distinct target validation, if the underlying file system is case-insensitive,
-        // should be handled by the appropriate provider.
-        if (path == destinationPath)
-            Error(path);
+    protected virtual bool IsSameFile(VirtualFile other) =>
+        FileSystem == other.FileSystem && FullName == other.FullName;
 
-        static void Error(string path) =>
-            throw new IOException($"Cannot copy a file '{path}' to itself.");
+    /// <summary>
+    /// Asynchronously returns the innermost file in the chain of files wrapped by the current one.
+    /// </summary>
+    /// <param name="cancellationToken">An optional cancellation token to cancel the operation. Defaults to <see cref="CancellationToken.None"/>.</param>
+    /// <returns>
+    /// A <see cref="ValueTask{TResult}"/> representing the asynchronous operation, with a result of
+    /// the innermost file, or the current file if it doesn't wrap another one.
+    /// </returns>
+    /// <remarks>
+    /// The method doesn't check whether the wrapped files are writable. Writing directly to the returned file
+    /// bypasses the restrictions of the wrappers between it and the current file.
+    /// </remarks>
+    protected ValueTask<VirtualFile> GetUnderlyingFileAsync(CancellationToken cancellationToken = default) =>
+        UnwrapAsync(forWriting: false, cancellationToken);
+
+    /// <summary>
+    /// Core implementation for asynchronously returning the file directly wrapped by the current one.
+    /// </summary>
+    /// <param name="cancellationToken">An optional cancellation token to cancel the operation.</param>
+    /// <returns>
+    /// A <see cref="ValueTask{TResult}"/> representing the asynchronous operation, with a result of
+    /// the wrapped file, or <see langword="null"/> if the current file doesn't wrap another one.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// The returned file can be a wrapper as well. To get the innermost file, use <see cref="GetUnderlyingFileAsync"/>.
+    /// </para>
+    /// <para>
+    /// Override the method in a file system that provides access to files of another one. It allows copying
+    /// to be performed by the file system that stores the file. In this case, the <c>CopyToCoreAsync</c> methods
+    /// of the current file are not called.
+    /// </para>
+    /// <para>
+    /// Return <see langword="null"/> if the wrapped file can't be used in place of the current one,
+    /// for example, if the content is transformed or access to the file is restricted.
+    /// </para>
+    /// </remarks>
+    protected virtual ValueTask<VirtualFile?> GetUnderlyingFileCoreAsync(CancellationToken cancellationToken) =>
+        default;
+
+    /// <summary>
+    /// Asynchronously copies the file on behalf of the files wrapped by the current file and the destination.
+    /// </summary>
+    /// <param name="destination">The destination <see cref="VirtualFile"/> where the contents will be copied to.</param>
+    /// <param name="overwrite"><see langword="true"/> to overwrite an existing file; <see langword="false"/> to throw an exception if the file already exists.</param>
+    /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
+    /// <returns>
+    /// A <see cref="ValueTask"/> that represents the asynchronous copy operation.
+    /// </returns>
+    private async ValueTask CopyToImplAsync(VirtualFile destination, bool overwrite, CancellationToken cancellationToken)
+    {
+        var source = await UnwrapAsync(forWriting: false, cancellationToken).ConfigureAwait(false);
+        destination = await destination.UnwrapAsync(forWriting: true, cancellationToken).ConfigureAwait(false);
+
+        if (source.IsSameFile(destination))
+            throw new IOException($"Cannot copy a file '{FullName}' to itself.");
+
+        var task = source.FileSystem == destination.FileSystem
+            ? source.CopyToCoreAsync(destination.FullName, overwrite, cancellationToken)
+            : source.CopyToCoreAsync(destination, overwrite, cancellationToken);
+
+        await task.ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Asynchronously returns the innermost file in the chain of files wrapped by the current one.
+    /// </summary>
+    /// <param name="forWriting"><see langword="true"/> to prepare every wrapped file for writing
+    /// and to throw an exception if any of them is read-only; otherwise, <see langword="false"/>.</param>
+    /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
+    /// <returns>
+    /// A <see cref="ValueTask{TResult}"/> representing the asynchronous operation, with a result of
+    /// the innermost file, or the current file if it doesn't wrap another one.
+    /// </returns>
+    private async ValueTask<VirtualFile> UnwrapAsync(bool forWriting, CancellationToken cancellationToken)
+    {
+        var file = this;
+
+        while (await file.GetUnderlyingFileCoreAsync(cancellationToken).ConfigureAwait(false) is { } underlying)
+        {
+            if (forWriting)
+            {
+                // Every layer is checked, not only the innermost one: a wrapper can report itself
+                // as writable even if the wrapped file system is read-only.
+                underlying.EnsureWritable();
+                underlying.Refresh();
+            }
+
+            file = underlying;
+        }
+
+        return file;
     }
 }

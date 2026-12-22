@@ -46,4 +46,8 @@ internal sealed class ReadonlyFile : VirtualFile
     /// <inheritdoc />
     protected override ValueTask DeleteCoreAsync(CancellationToken cancellationToken) =>
         default;
+
+    /// <inheritdoc />
+    protected override ValueTask<VirtualFile?> GetUnderlyingFileCoreAsync(CancellationToken cancellationToken) =>
+        new ValueTask<VirtualFile?>(_file);
 }

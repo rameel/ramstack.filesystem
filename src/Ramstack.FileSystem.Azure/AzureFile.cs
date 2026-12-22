@@ -105,10 +105,20 @@ internal sealed class AzureFile : VirtualFile
     /// <inheritdoc />
     protected override ValueTask CopyToCoreAsync(VirtualFile destination, bool overwrite, CancellationToken cancellationToken)
     {
-        if (destination is AzureFile file)
+        // Another account can read the source only if the URI contains a SAS token.
+        if (destination is AzureFile file && (_fs.IsSameAccount(file._fs) || GetBlobClient().Uri.Query.Length != 0))
             return CopyBlobAsync(GetBlobClient(), file.GetBlobClient(), overwrite, cancellationToken);
 
         return base.CopyToCoreAsync(destination, overwrite, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    protected override bool IsSameFile(VirtualFile other)
+    {
+        return other is AzureFile file
+            && FullName == file.FullName
+            && _fs.AzureClient.Name == file._fs.AzureClient.Name
+            && _fs.IsSameAccount(file._fs);
     }
 
     /// <summary>
@@ -121,11 +131,8 @@ internal sealed class AzureFile : VirtualFile
     /// <returns>
     /// A <see cref="ValueTask"/> representing the asynchronous operation.
     /// </returns>
-    private async ValueTask CopyBlobAsync(BlobClient source, BlobClient destination, bool overwrite, CancellationToken cancellationToken)
+    private static async ValueTask CopyBlobAsync(BlobClient source, BlobClient destination, bool overwrite, CancellationToken cancellationToken)
     {
-        if (source.Uri == destination.Uri)
-            throw new IOException($"Cannot copy a file '{FullName}' to itself.");
-
         var conditions = !overwrite
             ? new BlobRequestConditions { IfNoneMatch = new ETag("*") }
             : null;

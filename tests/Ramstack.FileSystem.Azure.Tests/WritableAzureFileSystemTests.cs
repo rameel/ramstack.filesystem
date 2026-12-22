@@ -1,6 +1,11 @@
+using Azure.Core;
+using Azure.Core.Pipeline;
+using Azure.Storage.Blobs;
+
 using Ramstack.FileSystem.Physical;
 using Ramstack.FileSystem.Specification.Tests;
 using Ramstack.FileSystem.Specification.Tests.Utilities;
+using Ramstack.FileSystem.Sub;
 
 namespace Ramstack.FileSystem.Azure;
 
@@ -124,21 +129,97 @@ public class WritableAzureFileSystemTests : VirtualFileSystemSpecificationTests
             Is.False);
     }
 
+    [Test]
+    public async Task CopyToAsync_ThroughSubFileSystem_CopiesOnServer()
+    {
+        var policy = new CopyCounterPolicy();
+        using var fs = new SubFileSystem("/project", CreateFileSystem("127.0.0.1", _storageName, policy));
+
+        var source = fs.GetFile("/README.md");
+        var destination = fs.GetFile("/README - Sub copy.md");
+
+        await source.CopyToAsync(destination);
+
+        Assert.That(policy.Count, Is.EqualTo(1));
+        Assert.That(await destination.ReadAllTextAsync(), Is.EqualTo(await source.ReadAllTextAsync()));
+        await destination.DeleteAsync();
+    }
+
+    [Test]
+    public async Task CopyToAsync_AnotherAccount_CopiesThroughClient()
+    {
+        // The account is identified by its address, so another host name stands for another account.
+        var policy = new CopyCounterPolicy();
+        using var fs1 = CreateFileSystem("127.0.0.1", _storageName, policy);
+        using var fs2 = CreateFileSystem("localhost", _storageName, policy);
+
+        var source = fs1.GetFile("/project/README.md");
+        var destination = fs2.GetFile("/project/README - Account copy.md");
+
+        await source.CopyToAsync(destination);
+
+        Assert.That(policy.Count, Is.Zero);
+        Assert.That(await destination.ReadAllTextAsync(), Is.EqualTo(await source.ReadAllTextAsync()));
+        await destination.DeleteAsync();
+    }
+
+    [Test]
+    public async Task CopyToAsync_SameFileThroughAnotherInstance_ThrowsAndKeepsContent([Values] bool overwrite)
+    {
+        using var fs1 = GetFileSystem();
+        using var fs2 = new SubFileSystem("/project", GetFileSystem());
+
+        var source = fs1.GetFile("/project/README.md");
+        var content = await source.ReadAllTextAsync();
+
+        Assert.That(content, Is.Not.Empty);
+        Assert.That(
+            async () => await source.CopyToAsync(fs2.GetFile("/README.md"), overwrite),
+            Throws.TypeOf<IOException>().With.Message.Contains("to itself"));
+
+        Assert.That(await source.ReadAllTextAsync(), Is.EqualTo(content));
+    }
+
     protected override AzureFileSystem GetFileSystem() =>
         CreateFileSystem(_storageName);
 
     protected override DirectoryInfo GetDirectoryInfo() =>
         new DirectoryInfo(_storage.Root);
 
-    private AzureFileSystem CreateFileSystem(string storageName)
+    private AzureFileSystem CreateFileSystem(string storageName) =>
+        CreateFileSystem("127.0.0.1", storageName);
+
+    private AzureFileSystem CreateFileSystem(string host, string storageName, HttpPipelinePolicy? policy = null)
     {
         _list.Add(storageName);
 
-        const string ConnectionString = "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://127.0.0.1:10000/devstoreaccount1;";
+        var connectionString = $"DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://{host}:10000/devstoreaccount1;";
 
-        return new AzureFileSystem(ConnectionString, storageName)
+        var options = new BlobClientOptions();
+        if (policy is not null)
+            options.AddPolicy(policy, HttpPipelinePosition.PerCall);
+
+        return new AzureFileSystem(connectionString, storageName, options)
         {
             IsReadOnly = false
         };
     }
+
+    #region Inner type: CopyCounterPolicy
+
+    /// <summary>
+    /// Represents a policy that counts the copy operations performed by the server.
+    /// </summary>
+    private sealed class CopyCounterPolicy : HttpPipelineSynchronousPolicy
+    {
+        public int Count { get; private set; }
+
+        public override void OnSendingRequest(HttpMessage message)
+        {
+            if (message.Request.Headers.Contains("x-ms-copy-source"))
+                Count++;
+        }
+    }
+
+    #endregion
 }

@@ -155,4 +155,25 @@ public sealed class AmazonS3FileSystem : IVirtualFileSystem
             .PutBucketAsync(request, cancellationToken)
             .ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Determines whether this file system and the specified one use the same S3 server.
+    /// </summary>
+    /// <param name="other">The file system to compare with.</param>
+    /// <returns>
+    /// <see langword="true"/> if both file systems use the same S3 server; otherwise, <see langword="false"/>.
+    /// </returns>
+    internal bool IsSameServer(AmazonS3FileSystem other)
+    {
+        if (AmazonClient == other.AmazonClient)
+            return true;
+
+        var x = AmazonClient.Config;
+        var y = other.AmazonClient.Config;
+
+        // A custom server is defined by its URL. Bucket names are unique within an AWS partition,
+        // so all its regions are treated as the same server.
+        return x.ServiceURL == y.ServiceURL
+            && x.RegionEndpoint?.PartitionName == y.RegionEndpoint?.PartitionName;
+    }
 }
