@@ -10,6 +10,7 @@ namespace Ramstack.FileSystem.Composite;
 internal sealed class CompositeDirectory : VirtualDirectory
 {
     private readonly CompositeFileSystem _fs;
+    private VirtualDirectory? _directory;
 
     /// <inheritdoc />
     public override IVirtualFileSystem FileSystem => _fs;
@@ -19,12 +20,32 @@ internal sealed class CompositeDirectory : VirtualDirectory
     /// </summary>
     /// <param name="fileSystem">The file system associated with this directory.</param>
     /// <param name="path">The path of the directory.</param>
-    public CompositeDirectory(CompositeFileSystem fileSystem, string path) : base(path) =>
-        _fs = fileSystem;
+    /// <param name="directory">The <see cref="VirtualDirectory"/> instance that provides the properties. Defaults to <see langword="null"/>.</param>
+    public CompositeDirectory(CompositeFileSystem fileSystem, string path, VirtualDirectory? directory = null) : base(path) =>
+        (_fs, _directory) = (fileSystem, directory);
 
     /// <inheritdoc />
-    protected override ValueTask<VirtualNodeProperties?> GetPropertiesCoreAsync(CancellationToken cancellationToken) =>
-        new ValueTask<VirtualNodeProperties?>(VirtualNodeProperties.None);
+    protected override void RefreshCore() =>
+        _directory = null;
+
+    /// <inheritdoc />
+    protected override async ValueTask<VirtualNodeProperties?> GetPropertiesCoreAsync(CancellationToken cancellationToken)
+    {
+        if (_directory is not null)
+            return await _directory.GetPropertiesAsync(cancellationToken).ConfigureAwait(false);
+
+        foreach (var fs in _fs.InternalFileSystems)
+        {
+            var directory = fs.GetDirectory(FullName);
+            var properties = await directory.GetPropertiesAsync(cancellationToken).ConfigureAwait(false);
+
+            if (properties.Exists)
+                return properties;
+        }
+
+        // The root directory exists even if none of the file systems contains it.
+        return IsRoot ? VirtualNodeProperties.None : null;
+    }
 
     /// <inheritdoc />
     protected override ValueTask CreateCoreAsync(CancellationToken cancellationToken) =>
@@ -49,7 +70,7 @@ internal sealed class CompositeDirectory : VirtualDirectory
                 if (set.Add(node.FullName))
                     yield return node is VirtualFile file
                         ? new CompositeFile(_fs, node.FullName, file)
-                        : new CompositeDirectory(_fs, node.FullName);
+                        : new CompositeDirectory(_fs, node.FullName, (VirtualDirectory)node);
             }
         }
     }
@@ -85,7 +106,7 @@ internal sealed class CompositeDirectory : VirtualDirectory
                     continue;
 
                 if (set.Add(directory.FullName))
-                    yield return new CompositeDirectory(_fs, directory.FullName);
+                    yield return new CompositeDirectory(_fs, directory.FullName, directory);
             }
         }
     }

@@ -32,7 +32,7 @@ public class VirtualNodeRefreshTests
         Assert.That((await file.GetPropertiesAsync(refresh: true)).Exists, Is.False);
     }
 
-    [TestCaseSource(nameof(GetNonCompositeFileSystems))]
+    [TestCaseSource(nameof(GetFileSystems))]
     public async Task GetPropertiesAsync_RefreshTrue_ReturnsCurrentDirectoryState(Func<IVirtualFileSystem, IVirtualFileSystem> wrap, string directory)
     {
         var node = wrap(_fs).GetDirectory(directory);
@@ -75,6 +75,22 @@ public class VirtualNodeRefreshTests
     }
 
     [TestCaseSource(nameof(GetFileSystems))]
+    public async Task GetPropertiesAsync_ListedDirectory_UsesKnownProperties(Func<IVirtualFileSystem, IVirtualFileSystem> wrap, string directory)
+    {
+        var directories = new List<VirtualDirectory>();
+        await foreach (var node in wrap(_fs).GetDirectory(directory).Parent!.GetDirectoriesAsync())
+            directories.Add(node);
+
+        Assert.That(directories, Has.Count.EqualTo(1));
+
+        Assert.That(await directories[0].ExistsAsync(), Is.True);
+        Assert.That(_fs.PropertyRequests, Is.Zero);
+
+        _files.Clear();
+        Assert.That((await directories[0].GetPropertiesAsync(refresh: true)).Exists, Is.False);
+    }
+
+    [TestCaseSource(nameof(GetFileSystems))]
     public async Task ExistsAsync_AfterOpenRead_DoesNotRepeatFileLookup(Func<IVirtualFileSystem, IVirtualFileSystem> wrap, string directory)
     {
         var file = wrap(_fs).GetFile($"{directory}/a.txt");
@@ -86,21 +102,14 @@ public class VirtualNodeRefreshTests
 
     private static IEnumerable<TestCaseData> GetFileSystems()
     {
-        foreach (var data in GetNonCompositeFileSystems())
-            yield return data;
-
-        yield return Create("Composite", fs => new CompositeFileSystem(new TestFileSystem([]), fs), "/root/dir");
-        yield return Create("Composite(Sub(Readonly))", fs => new CompositeFileSystem(new SubFileSystem("/", new ReadonlyFileSystem(fs))), "/root/dir");
-    }
-
-    private static IEnumerable<TestCaseData> GetNonCompositeFileSystems()
-    {
         yield return Create("Provider", fs => fs, "/root/dir");
         yield return Create("Sub", fs => new SubFileSystem("/root", fs), "/dir");
         yield return Create("Prefixed", fs => new PrefixedFileSystem("/prefix", fs), "/prefix/root/dir");
         yield return Create("Readonly", fs => new ReadonlyFileSystem(fs), "/root/dir");
         yield return Create("Globbing", fs => new GlobbingFileSystem(fs, "**/*.txt"), "/root/dir");
         yield return Create("Sub(Globbing)", fs => new SubFileSystem("/root", new GlobbingFileSystem(fs, "**/*.txt")), "/dir");
+        yield return Create("Composite", fs => new CompositeFileSystem(new TestFileSystem([]), fs), "/root/dir");
+        yield return Create("Composite(Sub(Readonly))", fs => new CompositeFileSystem(new SubFileSystem("/", new ReadonlyFileSystem(fs))), "/root/dir");
     }
 
     private static TestCaseData Create(string name, Func<IVirtualFileSystem, IVirtualFileSystem> wrap, string directory) =>

@@ -42,6 +42,32 @@ public class CompositeFileSystemTests : VirtualFileSystemSpecificationTests
         _fs = new CompositeFileSystem(list);
     }
 
+    [TestCase("/", ExpectedResult = true)]
+    [TestCase("/project", ExpectedResult = true)]
+    [TestCase("/project/docs", ExpectedResult = true)]
+    [TestCase("/project/README.md", ExpectedResult = false)]
+    [TestCase("/project/missing", ExpectedResult = false)]
+    public async Task<bool> DirectoryExistsAsync_ReturnsTrueIfAnyFileSystemContainsDirectory(string path) =>
+        await _fs.DirectoryExistsAsync(path);
+
+    [Test]
+    public async Task DirectoryExistsAsync_NoFileSystems_ReturnsTrueForRootOnly()
+    {
+        using var fs = new CompositeFileSystem();
+
+        Assert.That(await fs.DirectoryExistsAsync("/"), Is.True);
+        Assert.That(await fs.DirectoryExistsAsync("/missing"), Is.False);
+    }
+
+    [Test]
+    public async Task GetPropertiesAsync_ExistingDirectory_ReturnsPropertiesFromFirstMatch()
+    {
+        var expected = Directory.GetLastWriteTimeUtc(Path.Join(_storage2.Root, "project"));
+        var properties = await _fs.GetDirectory("/project").GetPropertiesAsync();
+
+        Assert.That(properties.LastWriteTime.UtcDateTime, Is.EqualTo(expected));
+    }
+
     [OneTimeTearDown]
     public void Cleanup()
     {

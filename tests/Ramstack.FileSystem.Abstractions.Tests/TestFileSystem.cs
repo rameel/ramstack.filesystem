@@ -36,7 +36,7 @@ internal sealed class TestFileSystem : IVirtualFileSystem
 
     /// <inheritdoc />
     public VirtualDirectory GetDirectory(string path) =>
-        new TestDirectory(this, VirtualPath.Normalize(path));
+        new TestDirectory(this, VirtualPath.Normalize(path), properties: null);
 
     /// <inheritdoc />
     public void Dispose()
@@ -58,7 +58,7 @@ internal sealed class TestFileSystem : IVirtualFileSystem
 
         public override IVirtualFileSystem FileSystem => _fs;
 
-        public TestDirectory(TestFileSystem fileSystem, string path) : base(path) =>
+        public TestDirectory(TestFileSystem fileSystem, string path, VirtualNodeProperties? properties) : base(path, properties) =>
             _fs = fileSystem;
 
         protected override ValueTask<VirtualNodeProperties?> GetPropertiesCoreAsync(CancellationToken cancellationToken)
@@ -79,10 +79,15 @@ internal sealed class TestFileSystem : IVirtualFileSystem
         {
             await Task.CompletedTask;
 
-            // As in a real storage, the listed files already have their properties.
+            // As in a real storage, the listed nodes already have their properties.
             foreach (var path in _fs._files.Keys)
-                if (VirtualPath.GetDirectoryName(path) == FullName)
+            {
+                var directory = VirtualPath.GetDirectoryName(path);
+                if (directory == FullName)
                     yield return new TestFile(_fs, path, _fs.GetFileProperties(path));
+                else if (VirtualPath.GetDirectoryName(directory) == FullName)
+                    yield return new TestDirectory(_fs, directory, VirtualNodeProperties.None);
+            }
         }
     }
 
