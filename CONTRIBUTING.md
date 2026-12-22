@@ -26,14 +26,19 @@ dotnet test -c Release --filter "TestCategory!~Cloud"
 
 ### Cloud storage tests
 
-Azure tests use Azurite at `127.0.0.1:10000`; Amazon S3 tests use RustFS at `localhost:9000`.
+Azure tests use Azurite at `127.0.0.1:10000`; Amazon S3 tests use RustFS at `localhost:9000`;
+SFTP tests use an OpenSSH server at `localhost:2222`.
 The services are defined in [docker-compose.yml](docker-compose.yml). Start them locally before running these tests:
 
 ```console
 docker compose up -d
 dotnet test --filter "TestCategory=Cloud:Azure"  -maxcpucount:1
 dotnet test --filter "TestCategory=Cloud:Amazon" -maxcpucount:1
+dotnet test --filter "TestCategory=Cloud:Sftp"   -maxcpucount:1
 ```
+
+To run the SFTP tests against another server, set the `SFTP_TEST_*` environment variables listed in
+[SftpTestServer.cs](tests/Ramstack.FileSystem.Sftp.Tests/SftpTestServer.cs).
 
 Google Cloud Storage tests are currently ignored because they require a running emulator.
 See [.github/workflows/tests.yml](.github/workflows/tests.yml) for the CI configuration.
