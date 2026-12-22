@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 using Renci.SshNet.Common;
 using Renci.SshNet.Sftp;
 
@@ -8,6 +10,9 @@ namespace Ramstack.FileSystem.Sftp;
 /// </summary>
 internal sealed class SftpFile : VirtualFile
 {
+    // Maps a stream opened for reading to the file it reads.
+    private static readonly ConditionalWeakTable<Stream, SftpFile> s_sources = new ConditionalWeakTable<Stream, SftpFile>();
+
     private readonly SftpFileSystem _fs;
 
     /// <inheritdoc />
@@ -52,9 +57,12 @@ internal sealed class SftpFile : VirtualFile
     {
         var client = await _fs.GetClientAsync(cancellationToken).ConfigureAwait(false);
 
-        return await client
+        var stream = await client
             .OpenAsync(FullName, FileMode.Open, FileAccess.Read, cancellationToken)
             .ConfigureAwait(false);
+
+        s_sources.Add(stream, this);
+        return stream;
     }
 
     /// <inheritdoc />
@@ -82,6 +90,79 @@ internal sealed class SftpFile : VirtualFile
 
     /// <inheritdoc />
     protected override async ValueTask WriteCoreAsync(Stream stream, bool overwrite, CancellationToken cancellationToken)
+    {
+        // The upload truncates the file before reading the stream, so a file copied to itself would lose its content.
+        // The base class detects such a copy only within one file system instance. The source is identified
+        // by its stream, because wrappers such as SubFileSystem hide the source file but pass its stream as is.
+        if (s_sources.TryGetValue(stream, out var source))
+        {
+            if (source.FullName == FullName && source._fs.IsSameServer(_fs))
+                throw new IOException($"Cannot copy a file '{FullName}' to itself.");
+
+            // Without overwriting, the server rejects an existing file instead of truncating it.
+            if (overwrite && await MayBeSameFileAsync(source, cancellationToken).ConfigureAwait(false))
+            {
+                await using var buffer = CreateTempFileStream();
+                await stream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
+
+                buffer.Position = 0;
+                await UploadAsync(buffer, overwrite, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+        }
+
+        await UploadAsync(stream, overwrite, cancellationToken).ConfigureAwait(false);
+
+        static FileStream CreateTempFileStream()
+        {
+            const int BufferSize = 4096;
+            const FileOptions Options = FileOptions.DeleteOnClose | FileOptions.Asynchronous;
+
+            return new FileStream(Path.GetTempFileName(), FileMode.Open, FileAccess.ReadWrite, FileShare.None, BufferSize, Options);
+        }
+    }
+
+    /// <summary>
+    /// Asynchronously determines whether the specified file may be the same file on the server as this one.
+    /// </summary>
+    /// <remarks>
+    /// Different paths can lead to the same file through links, and different host names to the same server.
+    /// The protocol doesn't provide the identity of a file, so the attributes are compared instead:
+    /// they are always equal for the same file, but can also be equal for different ones.
+    /// </remarks>
+    /// <param name="source">The file to compare with.</param>
+    /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
+    /// <returns>
+    /// A <see cref="ValueTask{TResult}"/> representing the asynchronous operation, with a result of
+    /// <see langword="false"/> if the files are different or this file doesn't exist;
+    /// otherwise, <see langword="true"/>.
+    /// </returns>
+    private async ValueTask<bool> MayBeSameFileAsync(SftpFile source, CancellationToken cancellationToken)
+    {
+        var x = await _fs.GetAttributesAsync(FullName, cancellationToken).ConfigureAwait(false);
+        if (x is null)
+            return false;
+
+        var y = await source._fs.GetAttributesAsync(source.FullName, cancellationToken).ConfigureAwait(false);
+
+        // The source has been removed after it was opened, so the files can't be compared.
+        if (y is null)
+            return true;
+
+        return x.Size == y.Size && x.LastWriteTimeUtc == y.LastWriteTimeUtc;
+    }
+
+    /// <summary>
+    /// Asynchronously uploads the specified content to the file, creating the parent directory if it is missing.
+    /// </summary>
+    /// <param name="stream">The stream containing the content to upload.</param>
+    /// <param name="overwrite"><see langword="true"/> to overwrite an existing file;
+    /// <see langword="false"/> to throw an exception if the file already exists.</param>
+    /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
+    /// <returns>
+    /// A <see cref="ValueTask"/> representing the asynchronous operation.
+    /// </returns>
+    private async ValueTask UploadAsync(Stream stream, bool overwrite, CancellationToken cancellationToken)
     {
         var client = await _fs.GetClientAsync(cancellationToken).ConfigureAwait(false);
 

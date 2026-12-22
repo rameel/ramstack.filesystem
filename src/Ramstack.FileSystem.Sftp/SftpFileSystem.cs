@@ -114,6 +114,28 @@ public sealed class SftpFileSystem : IVirtualFileSystem
     }
 
     /// <summary>
+    /// Determines whether this file system and the specified one connect to the same server as the same user.
+    /// </summary>
+    /// <param name="other">The file system to compare with.</param>
+    /// <returns>
+    /// <see langword="true"/> if both file systems connect to the same server as the same user;
+    /// otherwise, <see langword="false"/>.
+    /// </returns>
+    internal bool IsSameServer(SftpFileSystem other)
+    {
+        if (_client == other._client)
+            return true;
+
+        var x = _client.ConnectionInfo;
+        var y = other._client.ConnectionInfo;
+
+        // The server may show different files to different users at the same path.
+        return x.Port == y.Port
+            && x.Username == y.Username
+            && string.Equals(x.Host, y.Host, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
     /// Asynchronously retrieves the attributes of the file or directory at the specified path.
     /// </summary>
     /// <param name="path">The path of the file or directory.</param>
