@@ -58,6 +58,10 @@ public static partial class VirtualFileSystemExtensions
     /// <returns>
     /// A <see cref="ValueTask"/> representing the asynchronous operation, containing a stream for writing to the file content.
     /// </returns>
+    /// <remarks>
+    /// If the file does not exist, it is created along with the missing parent directories; otherwise, its content is replaced.
+    /// The written content is guaranteed to be available only after the stream is closed.
+    /// </remarks>
     public static ValueTask<Stream> OpenWriteAsync(this IVirtualFileSystem fs, string path, CancellationToken cancellationToken = default) =>
         fs.GetFile(path).OpenWriteAsync(cancellationToken);
 
@@ -88,7 +92,7 @@ public static partial class VirtualFileSystemExtensions
     /// </returns>
     /// <remarks>
     /// <list type="bullet">
-    ///   <item><description>If the file does not exist, it will be created.</description></item>
+    ///   <item><description>If the file does not exist, it will be created along with the missing parent directories.</description></item>
     ///   <item><description>If it exists and <paramref name="overwrite"/> is <see langword="true"/>, the existing file will be overwritten.</description></item>
     ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, an exception will be thrown.</description></item>
     /// </list>
@@ -322,7 +326,7 @@ public static partial class VirtualFileSystemExtensions
     /// </returns>
     /// <remarks>
     /// <list type="bullet">
-    ///   <item><description>If the file does not exist, it will be created.</description></item>
+    ///   <item><description>If the file does not exist, it will be created along with the missing parent directories.</description></item>
     ///   <item><description>If it exists and <paramref name="overwrite"/> is <see langword="true"/>, the existing file will be overwritten.</description></item>
     ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, an exception will be thrown.</description></item>
     /// </list>
@@ -345,6 +349,7 @@ public static partial class VirtualFileSystemExtensions
 
     /// <summary>
     /// Asynchronously creates a directory at the specified path.
+    /// An existing directory is not considered an error.
     /// </summary>
     /// <param name="fs">The file system to use.</param>
     /// <param name="path">The path of the directory to create.</param>
@@ -357,6 +362,7 @@ public static partial class VirtualFileSystemExtensions
 
     /// <summary>
     /// Asynchronously deletes a directory at the specified path, including its subdirectories and all files.
+    /// A missing directory is not considered an error.
     /// </summary>
     /// <param name="fs">The file system to use.</param>
     /// <param name="path">The path of the directory to delete.</param>

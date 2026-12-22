@@ -3,6 +3,17 @@ namespace Ramstack.FileSystem;
 /// <summary>
 /// Represents a node in a virtual file system, which could be either a file or a directory.
 /// </summary>
+/// <remarks>
+/// <para>
+///   An instance remembers the properties of the node, including whether it exists, after they have been retrieved.
+///   Nodes returned by an enumeration can already contain them. To get the current state, call <see cref="Refresh"/>
+///   or <see cref="GetPropertiesAsync(bool, CancellationToken)"/> with <see langword="true"/>.
+/// </para>
+/// <para>
+///   An instance is not thread-safe. To access the same file or directory from several threads, get a separate instance
+///   for each of them from the <see cref="IVirtualFileSystem"/>.
+/// </para>
+/// </remarks>
 public abstract class VirtualNode
 {
     private VirtualNodeProperties? _properties;
