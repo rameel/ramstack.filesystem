@@ -381,6 +381,16 @@ public class WritableAmazonFileSystemTests : VirtualFileSystemSpecificationTests
         await destination.DeleteAsync();
     }
 
+    [Test]
+    public void CopyToAsync_ExistingFileWithoutOverwrite_ReportsDestination()
+    {
+        using var fs = GetFileSystem();
+
+        Assert.That(
+            async () => await fs.CopyFileAsync("/project/README.md", "/project/docs/user_manual.pdf"),
+            Throws.TypeOf<IOException>().With.Message.Contains("'/project/docs/user_manual.pdf'"));
+    }
+
     protected override AmazonS3FileSystem GetFileSystem() =>
         CreateFileSystem(_storageName);
 

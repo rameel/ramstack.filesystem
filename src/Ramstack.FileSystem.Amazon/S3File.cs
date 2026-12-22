@@ -199,7 +199,7 @@ internal sealed class S3File : VirtualFile
                     .GetObjectMetadataAsync(destinationBucket, destinationKey, cancellationToken)
                     .ConfigureAwait(false);
 
-                throw new IOException($"The file '{FullName}' already exists.");
+                throw new IOException($"The file '/{destinationKey}' already exists.");
             }
             catch (AmazonS3Exception e) when (e.StatusCode == HttpStatusCode.NotFound)
             {
