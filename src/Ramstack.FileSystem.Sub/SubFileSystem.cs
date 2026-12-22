@@ -70,6 +70,9 @@ public sealed class SubFileSystem : IVirtualFileSystem
         Debug.Assert(VirtualPath.IsNormalized(underlyingPath));
         Debug.Assert(underlyingPath.StartsWith(_root, StringComparison.Ordinal));
 
+        if (_root == "/")
+            return underlyingPath;
+
         if (underlyingPath == _root)
             return "/";
 
