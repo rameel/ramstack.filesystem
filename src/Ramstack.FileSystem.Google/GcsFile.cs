@@ -92,6 +92,10 @@ internal sealed class GcsFile : VirtualFile
         if (!overwrite)
             options.IfGenerationMatch = 0;
 
+        // The client always uploads a seekable stream from its start.
+        if (stream.CanSeek && stream.Position != 0)
+            stream = new OffsetStream(stream);
+
         await _fs.StorageClient
             .UploadObjectAsync(obj, stream, options, cancellationToken)
             .ConfigureAwait(false);
