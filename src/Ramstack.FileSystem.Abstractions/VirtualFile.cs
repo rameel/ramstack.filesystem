@@ -79,6 +79,8 @@ public abstract class VirtualFile : VirtualNode
     ///   <item><description>If the file exists and <paramref name="overwrite"/> is <see langword="true"/>, the existing file will be overwritten.</description></item>
     ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, an exception will be thrown.
     ///   If several calls try to create the same file at the same time, at most one of them succeeds.</description></item>
+    ///   <item><description>The content is read from the current position of <paramref name="stream"/> to its end.
+    ///   The stream doesn't have to support seeking, and it is not closed.</description></item>
     /// </list>
     /// </remarks>
     public ValueTask WriteAsync(Stream stream, bool overwrite, CancellationToken cancellationToken = default)
@@ -192,6 +194,8 @@ public abstract class VirtualFile : VirtualNode
     ///   <item><description>If the file exists and <paramref name="overwrite"/> is <see langword="true"/>, the existing file must be overwritten.</description></item>
     ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, an exception must be thrown.
     ///   If several calls try to create the same file at the same time, at most one of them must succeed.</description></item>
+    ///   <item><description>The content must be read from the current position of <paramref name="stream"/> to its end.
+    ///   The stream doesn't have to support seeking, and it must not be closed.</description></item>
     /// </list>
     /// </remarks>
     protected abstract ValueTask WriteCoreAsync(Stream stream, bool overwrite, CancellationToken cancellationToken);
