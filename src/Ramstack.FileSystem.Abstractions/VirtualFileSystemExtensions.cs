@@ -95,6 +95,8 @@ public static partial class VirtualFileSystemExtensions
     ///   <item><description>If the file does not exist, it will be created along with the missing parent directories.</description></item>
     ///   <item><description>If it exists and <paramref name="overwrite"/> is <see langword="true"/>, the existing file will be overwritten.</description></item>
     ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, an exception will be thrown.</description></item>
+    ///   <item><description>The content is read from the current position of <paramref name="stream"/> to its end.
+    ///   The stream doesn't have to support seeking, and it is not closed.</description></item>
     /// </list>
     /// </remarks>
     public static ValueTask WriteAsync(this IVirtualFileSystem fs, string path, Stream stream, bool overwrite, CancellationToken cancellationToken = default) =>
