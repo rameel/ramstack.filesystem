@@ -11,6 +11,10 @@ namespace Ramstack.FileSystem;
 ///   Enumerating a missing directory returns no items. The order of the returned items is not guaranteed.
 /// </para>
 /// <para>
+///   A canceled enumeration either throws <see cref="OperationCanceledException"/> or returns all items.
+///   It never ends with a partial result.
+/// </para>
+/// <para>
 ///   In some storages, such as Amazon S3, directories exist only as parts of file paths. For such a storage,
 ///   <see cref="VirtualNode.ExistsAsync"/> can return <see langword="true"/> for any directory,
 ///   and <see cref="CreateAsync"/> can do nothing.
