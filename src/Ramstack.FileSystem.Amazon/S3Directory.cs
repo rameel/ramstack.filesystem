@@ -73,7 +73,7 @@ internal sealed class S3Directory : VirtualDirectory
             dr.Objects.Clear();
             lr.ContinuationToken = response.NextContinuationToken;
         }
-        while (lr.ContinuationToken is not null && !cancellationToken.IsCancellationRequested);
+        while (lr.ContinuationToken is not null);
     }
 
     /// <inheritdoc />
@@ -105,7 +105,7 @@ internal sealed class S3Directory : VirtualDirectory
 
             request.ContinuationToken = response.NextContinuationToken;
         }
-        while (request.ContinuationToken is not null && !cancellationToken.IsCancellationRequested);
+        while (request.ContinuationToken is not null);
     }
 
     /// <inheritdoc />
@@ -131,7 +131,7 @@ internal sealed class S3Directory : VirtualDirectory
 
             request.ContinuationToken = response.NextContinuationToken;
         }
-        while (request.ContinuationToken is not null && !cancellationToken.IsCancellationRequested);
+        while (request.ContinuationToken is not null);
     }
 
     /// <inheritdoc />
@@ -156,7 +156,7 @@ internal sealed class S3Directory : VirtualDirectory
 
             request.ContinuationToken = response.NextContinuationToken;
         }
-        while (request.ContinuationToken is not null && !cancellationToken.IsCancellationRequested);
+        while (request.ContinuationToken is not null);
     }
 
     /// <inheritdoc />
@@ -220,7 +220,7 @@ internal sealed class S3Directory : VirtualDirectory
 
             request.ContinuationToken = response.NextContinuationToken;
         }
-        while (request.ContinuationToken is not null && !cancellationToken.IsCancellationRequested);
+        while (request.ContinuationToken is not null);
     }
 
     /// <inheritdoc />
@@ -257,7 +257,7 @@ internal sealed class S3Directory : VirtualDirectory
 
             request.ContinuationToken = response.NextContinuationToken;
         }
-        while (request.ContinuationToken is not null && !cancellationToken.IsCancellationRequested);
+        while (request.ContinuationToken is not null);
     }
 
     /// <inheritdoc />
@@ -317,7 +317,7 @@ internal sealed class S3Directory : VirtualDirectory
 
             request.ContinuationToken = response.NextContinuationToken;
         }
-        while (request.ContinuationToken is not null && !cancellationToken.IsCancellationRequested);
+        while (request.ContinuationToken is not null);
     }
 
     /// <summary>

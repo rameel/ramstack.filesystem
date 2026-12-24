@@ -334,6 +334,54 @@ public class WritableAmazonFileSystemTests : VirtualFileSystemSpecificationTests
         Assert.That((await directories.SingleAsync()).FullName, Is.EqualTo("/photos/empty"));
     }
 
+    [TestCase(null)]
+    [TestCase("**")]
+    public void GetFileNodesAsync_CanceledBetweenPages_ThrowsOperationCanceledException(string? pattern)
+    {
+        using var fs = new AmazonS3FileSystem(new SingleKeyPageClient(), _storageName);
+        var directory = fs.GetDirectory("/project");
+
+        Assert.Multiple(() =>
+        {
+            AssertCanceled(token => pattern is null ? directory.GetFileNodesAsync(token) : directory.GetFileNodesAsync(pattern, token));
+            AssertCanceled(token => pattern is null ? directory.GetFilesAsync(token) : directory.GetFilesAsync(pattern, token));
+            AssertCanceled(token => pattern is null ? directory.GetDirectoriesAsync(token) : directory.GetDirectoriesAsync(pattern, token));
+        });
+
+        static void AssertCanceled(Func<CancellationToken, IAsyncEnumerable<VirtualNode>> enumerate)
+        {
+            Assert.That(async () =>
+            {
+                using var source = new CancellationTokenSource();
+
+                await foreach (var _ in enumerate(source.Token))
+                    source.Cancel();
+            }, Throws.InstanceOf<OperationCanceledException>());
+        }
+    }
+
+    [Test]
+    public async Task DeleteAsync_CanceledBetweenPages_ThrowsOperationCanceledException()
+    {
+        using var source = new CancellationTokenSource();
+        using var client = new SingleKeyPageClient();
+        using var fs = new AmazonS3FileSystem(client, _storageName);
+
+        await fs.WriteAsync("/canceled/1.txt", Stream.Null);
+        await fs.WriteAsync("/canceled/2.txt", Stream.Null);
+
+        client.ObjectsDeleted += source.Cancel;
+
+        Assert.That(
+            async () => await fs.DeleteDirectoryAsync("/canceled", source.Token),
+            Throws.InstanceOf<OperationCanceledException>());
+
+        Assert.That((await fs.GetFilesAsync("/canceled").SingleAsync()).Name, Is.EqualTo("2.txt"));
+
+        await fs.DeleteDirectoryAsync("/canceled");
+        Assert.That(await fs.GetFilesAsync("/canceled").AnyAsync(), Is.False);
+    }
+
     [Test]
     public async Task CopyToAsync_ThroughSubFileSystem_CopiesContent()
     {
@@ -407,15 +455,47 @@ public class WritableAmazonFileSystemTests : VirtualFileSystemSpecificationTests
         return new AmazonS3FileSystem(CreateClient(host), bucketName: storageName);
     }
 
-    private static AmazonS3Client CreateClient(string host = "localhost")
+    private static AmazonS3Client CreateClient(string host = "localhost") =>
+        new AmazonS3Client(CreateCredentials(), CreateConfig(host));
+
+    private static BasicAWSCredentials CreateCredentials() =>
+        new BasicAWSCredentials("rustfsadmin", "rustfsadmin");
+
+    private static AmazonS3Config CreateConfig(string host)
     {
-        return new AmazonS3Client(
-            new BasicAWSCredentials("rustfsadmin", "rustfsadmin"),
-            new AmazonS3Config
-            {
-                RegionEndpoint = RegionEndpoint.USEast1,
-                ServiceURL = $"http://{host}:9000",
-                ForcePathStyle = true
-            });
+        return new AmazonS3Config
+        {
+            RegionEndpoint = RegionEndpoint.USEast1,
+            ServiceURL = $"http://{host}:9000",
+            ForcePathStyle = true
+        };
     }
+
+    #region Inner type: SingleKeyPageClient
+
+    /// <summary>
+    /// Represents a client that lists objects in pages of a single key.
+    /// </summary>
+    private sealed class SingleKeyPageClient() : AmazonS3Client(CreateCredentials(), CreateConfig("localhost"))
+    {
+        /// <summary>
+        /// Occurs after a batch of objects has been deleted.
+        /// </summary>
+        public event Action? ObjectsDeleted;
+
+        public override Task<ListObjectsV2Response> ListObjectsV2Async(ListObjectsV2Request request, CancellationToken cancellationToken = default)
+        {
+            request.MaxKeys = 1;
+            return base.ListObjectsV2Async(request, cancellationToken);
+        }
+
+        public override async Task<DeleteObjectsResponse> DeleteObjectsAsync(DeleteObjectsRequest request, CancellationToken cancellationToken = default)
+        {
+            var response = await base.DeleteObjectsAsync(request, cancellationToken);
+            ObjectsDeleted?.Invoke();
+            return response;
+        }
+    }
+
+    #endregion
 }
