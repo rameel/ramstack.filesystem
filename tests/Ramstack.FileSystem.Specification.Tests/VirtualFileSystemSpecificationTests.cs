@@ -113,8 +113,13 @@ public abstract class VirtualFileSystemSpecificationTests
     {
         using var fs = GetFileSystem();
 
-        await Assert.ThatAsync(async () => await fs.OpenReadAsync("/6b01ba26.txt"), Throws.Exception);
-        await Assert.ThatAsync(async () => await fs.OpenReadAsync("/6b01ba26/6b01ba26.txt"), Throws.Exception);
+        await Assert.ThatAsync(
+            async () => await fs.OpenReadAsync("/6b01ba26.txt"),
+            Throws.InstanceOf<FileNotFoundException>().Or.InstanceOf<DirectoryNotFoundException>());
+
+        await Assert.ThatAsync(
+            async () => await fs.OpenReadAsync("/6b01ba26/6b01ba26.txt"),
+            Throws.InstanceOf<FileNotFoundException>().Or.InstanceOf<DirectoryNotFoundException>());
     }
 
     [Test]
@@ -205,7 +210,7 @@ public abstract class VirtualFileSystemSpecificationTests
 
         Assert.That(
             () => file.WriteAsync(ms, overwrite: false),
-            Throws.Exception);
+            Throws.InstanceOf<IOException>());
 
         Assert.That(
             await file.ReadAllTextAsync(),
@@ -322,7 +327,7 @@ public abstract class VirtualFileSystemSpecificationTests
 
         Assert.That(
             async () => await file.WriteAsync(new NonSeekableStream("Another content"u8.ToArray()), overwrite: false),
-            Throws.Exception);
+            Throws.InstanceOf<IOException>());
 
         Assert.That(await file.ReadAllTextAsync(), Is.EqualTo("Hello, World!"));
 
@@ -575,7 +580,7 @@ public abstract class VirtualFileSystemSpecificationTests
 
         await Assert.ThatAsync(
             async () => await fs.CopyFileAsync(sourcePath, destinationPath),
-            Throws.Exception);
+            Throws.InstanceOf<IOException>());
 
         await fs.DeleteFileAsync(destinationPath);
         Assert.That(
@@ -667,7 +672,7 @@ public abstract class VirtualFileSystemSpecificationTests
 
         await Assert.ThatAsync(
             async () => await source.CopyToAsync(destination),
-            Throws.Exception);
+            Throws.InstanceOf<IOException>());
 
         await destination.DeleteAsync();
         Assert.That(
@@ -699,7 +704,7 @@ public abstract class VirtualFileSystemSpecificationTests
 
         await Assert.ThatAsync(
             async () => await fs.CopyFileAsync("/project/800569b11aaa0438.txt", "/project/test-b11aaa.txt"),
-            Throws.Exception);
+            Throws.InstanceOf<FileNotFoundException>().Or.InstanceOf<DirectoryNotFoundException>());
 
         Assert.That(
             await fs.FileExistsAsync("/project/test-b11aaa.txt"),

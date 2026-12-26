@@ -439,6 +439,19 @@ public class WritableAmazonFileSystemTests : VirtualFileSystemSpecificationTests
             Throws.TypeOf<IOException>().With.Message.Contains("'/project/docs/user_manual.pdf'"));
     }
 
+    [Test]
+    public void CopyToAsync_MissingDestinationBucket_ThrowsAmazonS3Exception()
+    {
+        using var fs1 = GetFileSystem();
+        using var fs2 = CreateFileSystem(Guid.NewGuid().ToString("N"));
+
+        // The source file exists, so the error must not be reported as a missing file,
+        // although S3 returns the status code 404 in both cases.
+        Assert.That(
+            async () => await fs1.GetFile("/project/README.md").CopyToAsync(fs2.GetFile("/README.md")),
+            Throws.TypeOf<AmazonS3Exception>().With.Property("ErrorCode").EqualTo("NoSuchBucket"));
+    }
+
     protected override AmazonS3FileSystem GetFileSystem() =>
         CreateFileSystem(_storageName);
 

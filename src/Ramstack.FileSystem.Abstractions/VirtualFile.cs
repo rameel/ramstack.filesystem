@@ -41,6 +41,9 @@ public abstract class VirtualFile : VirtualNode
     /// A <see cref="ValueTask{TResult}"/> representing the asynchronous operation,
     /// with a result of type <see cref="Stream"/> for reading the file content.
     /// </returns>
+    /// <remarks>
+    /// If the file does not exist, <see cref="FileNotFoundException"/> or <see cref="DirectoryNotFoundException"/> will be thrown.
+    /// </remarks>
     public ValueTask<Stream> OpenReadAsync(CancellationToken cancellationToken = default) =>
         OpenReadCoreAsync(cancellationToken);
 
@@ -77,7 +80,8 @@ public abstract class VirtualFile : VirtualNode
     /// <list type="bullet">
     ///   <item><description>If the file does not exist, it will be created along with the missing parent directories.</description></item>
     ///   <item><description>If the file exists and <paramref name="overwrite"/> is <see langword="true"/>, the existing file will be overwritten.</description></item>
-    ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, an exception will be thrown.
+    ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, <see cref="IOException"/> will be thrown.
+    ///   The same exception can also report other errors.
     ///   If several calls try to create the same file at the same time, at most one of them succeeds.</description></item>
     ///   <item><description>The content is read from the current position of <paramref name="stream"/> to its end.
     ///   The stream doesn't have to support seeking, and it is not closed.</description></item>
@@ -118,9 +122,11 @@ public abstract class VirtualFile : VirtualNode
     /// </returns>
     /// <remarks>
     /// <list type="bullet">
+    ///   <item><description>If the source file does not exist, <see cref="FileNotFoundException"/> or <see cref="DirectoryNotFoundException"/> will be thrown.</description></item>
     ///   <item><description>If the file does not exist, it will be created along with the missing parent directories.</description></item>
     ///   <item><description>If the file exists and <paramref name="overwrite"/> is <see langword="true"/>, the existing file will be overwritten.</description></item>
-    ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, an exception will be thrown.</description></item>
+    ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, <see cref="IOException"/> will be thrown.
+    ///   The same exception can also report other errors.</description></item>
     ///   <item><description>If the source and the destination are known to be the same file, <see cref="IOException"/> will be thrown.</description></item>
     /// </list>
     /// </remarks>
@@ -141,9 +147,11 @@ public abstract class VirtualFile : VirtualNode
     /// </returns>
     /// <remarks>
     /// <list type="bullet">
+    ///   <item><description>If the source file does not exist, <see cref="FileNotFoundException"/> or <see cref="DirectoryNotFoundException"/> will be thrown.</description></item>
     ///   <item><description>If the file does not exist, it will be created along with the missing parent directories.</description></item>
     ///   <item><description>If the file exists and <paramref name="overwrite"/> is <see langword="true"/>, the existing file will be overwritten.</description></item>
-    ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, an exception will be thrown.</description></item>
+    ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, <see cref="IOException"/> will be thrown.
+    ///   The same exception can also report other errors.</description></item>
     ///   <item><description>If the source and the destination are known to be the same file, <see cref="IOException"/> will be thrown.</description></item>
     /// </list>
     /// </remarks>
@@ -163,6 +171,9 @@ public abstract class VirtualFile : VirtualNode
     /// A <see cref="ValueTask{TResult}"/> representing the asynchronous operation,
     /// with a result of type <see cref="Stream"/> for reading the file content.
     /// </returns>
+    /// <remarks>
+    /// If the file does not exist, <see cref="FileNotFoundException"/> or <see cref="DirectoryNotFoundException"/> must be thrown.
+    /// </remarks>
     protected abstract ValueTask<Stream> OpenReadCoreAsync(CancellationToken cancellationToken);
 
     /// <summary>
@@ -192,7 +203,7 @@ public abstract class VirtualFile : VirtualNode
     /// <list type="bullet">
     ///   <item><description>If the file does not exist, it must be created along with the missing parent directories.</description></item>
     ///   <item><description>If the file exists and <paramref name="overwrite"/> is <see langword="true"/>, the existing file must be overwritten.</description></item>
-    ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, an exception must be thrown.
+    ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, <see cref="IOException"/> must be thrown.
     ///   If several calls try to create the same file at the same time, at most one of them must succeed.</description></item>
     ///   <item><description>The content must be read from the current position of <paramref name="stream"/> to its end.
     ///   The stream doesn't have to support seeking, and it must not be closed.</description></item>
@@ -221,9 +232,10 @@ public abstract class VirtualFile : VirtualNode
     /// </returns>
     /// <remarks>
     /// <list type="bullet">
+    ///   <item><description>If the source file does not exist, <see cref="FileNotFoundException"/> or <see cref="DirectoryNotFoundException"/> must be thrown.</description></item>
     ///   <item><description>If the file does not exist, it must be created along with the missing parent directories.</description></item>
     ///   <item><description>If the file exists and <paramref name="overwrite"/> is <see langword="true"/>, the existing file must be overwritten.</description></item>
-    ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, an exception must be thrown.</description></item>
+    ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, <see cref="IOException"/> must be thrown.</description></item>
     /// </list>
     /// </remarks>
     protected virtual async ValueTask CopyToCoreAsync(string destinationPath, bool overwrite, CancellationToken cancellationToken)
@@ -243,9 +255,10 @@ public abstract class VirtualFile : VirtualNode
     /// </returns>
     /// <remarks>
     /// <list type="bullet">
+    ///   <item><description>If the source file does not exist, <see cref="FileNotFoundException"/> or <see cref="DirectoryNotFoundException"/> must be thrown.</description></item>
     ///   <item><description>If the file does not exist, it must be created along with the missing parent directories.</description></item>
     ///   <item><description>If the file exists and <paramref name="overwrite"/> is <see langword="true"/>, the existing file must be overwritten.</description></item>
-    ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, an exception must be thrown.</description></item>
+    ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, <see cref="IOException"/> must be thrown.</description></item>
     /// </list>
     /// </remarks>
     protected virtual async ValueTask CopyToCoreAsync(VirtualFile destination, bool overwrite, CancellationToken cancellationToken)
