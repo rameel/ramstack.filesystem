@@ -64,14 +64,19 @@ internal sealed class GcsFile : VirtualFile
             await _fs.StorageClient
                 .DownloadObjectAsync(_fs.BucketName, GetObjectName(), stream, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
-        }
-        catch (GoogleApiException e) when (e.HttpStatusCode == HttpStatusCode.NotFound)
-        {
-            throw new FileNotFoundException($"Unable to find file '{FullName}'.", FullName, e);
-        }
 
-        stream.Position = 0;
-        return stream;
+            stream.Position = 0;
+            return stream;
+        }
+        catch (Exception e)
+        {
+            await stream.DisposeAsync().ConfigureAwait(false);
+
+            if (e is GoogleApiException { HttpStatusCode: HttpStatusCode.NotFound })
+                throw new FileNotFoundException($"Unable to find file '{FullName}'.", FullName, e);
+
+            throw;
+        }
 
         static FileStream CreateTempFileStream()
         {
