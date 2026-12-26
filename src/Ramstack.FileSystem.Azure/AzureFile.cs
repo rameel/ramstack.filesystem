@@ -54,10 +54,18 @@ internal sealed class AzureFile : VirtualFile
     }
 
     /// <inheritdoc />
-    protected override ValueTask<Stream> OpenReadCoreAsync(CancellationToken cancellationToken)
+    protected override async ValueTask<Stream> OpenReadCoreAsync(CancellationToken cancellationToken)
     {
-        var task = GetBlobClient().OpenReadAsync(cancellationToken: cancellationToken);
-        return new ValueTask<Stream>(task);
+        try
+        {
+            return await GetBlobClient()
+                .OpenReadAsync(cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (RequestFailedException e) when (e.ErrorCode == BlobErrorCode.BlobNotFound)
+        {
+            throw new FileNotFoundException($"Unable to find file '{FullName}'.", FullName, e);
+        }
     }
 
     /// <inheritdoc />
@@ -68,7 +76,7 @@ internal sealed class AzureFile : VirtualFile
     }
 
     /// <inheritdoc />
-    protected override ValueTask WriteCoreAsync(Stream stream, bool overwrite, CancellationToken cancellationToken)
+    protected override async ValueTask WriteCoreAsync(Stream stream, bool overwrite, CancellationToken cancellationToken)
     {
         var options = new BlobUploadOptions();
 
@@ -80,8 +88,16 @@ internal sealed class AzureFile : VirtualFile
             };
         }
 
-        var task = GetBlobClient().UploadAsync(stream, options, cancellationToken);
-        return new ValueTask(task);
+        try
+        {
+            await GetBlobClient()
+                .UploadAsync(stream, options, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (RequestFailedException e) when (!overwrite && IsExistingBlob(e))
+        {
+            throw new IOException($"The file '{FullName}' already exists.", e);
+        }
     }
 
     /// <inheritdoc />
@@ -97,9 +113,8 @@ internal sealed class AzureFile : VirtualFile
     /// <inheritdoc />
     protected override ValueTask CopyToCoreAsync(string destinationPath, bool overwrite, CancellationToken cancellationToken)
     {
-        var source = GetBlobClient();
         var destination = _fs.CreateBlobClient(destinationPath);
-        return CopyBlobAsync(source, destination, overwrite, cancellationToken);
+        return CopyBlobAsync(destination, destinationPath, overwrite, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -107,7 +122,7 @@ internal sealed class AzureFile : VirtualFile
     {
         // Another account can read the source only if the URI contains a SAS token.
         if (destination is AzureFile file && (_fs.IsSameAccount(file._fs) || GetBlobClient().Uri.Query.Length != 0))
-            return CopyBlobAsync(GetBlobClient(), file.GetBlobClient(), overwrite, cancellationToken);
+            return CopyBlobAsync(file.GetBlobClient(), file.FullName, overwrite, cancellationToken);
 
         return base.CopyToCoreAsync(destination, overwrite, cancellationToken);
     }
@@ -122,27 +137,40 @@ internal sealed class AzureFile : VirtualFile
     }
 
     /// <summary>
-    /// Asynchronously copies a source blob to the specified destination.
+    /// Asynchronously copies the current blob to the specified destination.
     /// </summary>
-    /// <param name="source">The source blob client.</param>
     /// <param name="destination">The destination blob client.</param>
+    /// <param name="destinationPath">The path of the destination file.</param>
     /// <param name="overwrite">A boolean value indicating whether to overwrite the destination blob if it already exists.</param>
     /// <param name="cancellationToken">An optional cancellation token to cancel the operation.</param>
     /// <returns>
     /// A <see cref="ValueTask"/> representing the asynchronous operation.
     /// </returns>
-    private static async ValueTask CopyBlobAsync(BlobClient source, BlobClient destination, bool overwrite, CancellationToken cancellationToken)
+    private async ValueTask CopyBlobAsync(BlobClient destination, string destinationPath, bool overwrite, CancellationToken cancellationToken)
     {
         var conditions = !overwrite
             ? new BlobRequestConditions { IfNoneMatch = new ETag("*") }
             : null;
 
-        var operation = await destination
-            .StartCopyFromUriAsync(
-                source.Uri,
-                destinationConditions: conditions,
-                cancellationToken: cancellationToken)
-            .ConfigureAwait(false);
+        CopyFromUriOperation operation;
+
+        try
+        {
+            operation = await destination
+                .StartCopyFromUriAsync(
+                    GetBlobClient().Uri,
+                    destinationConditions: conditions,
+                    cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (RequestFailedException e) when (IsMissingSource(e))
+        {
+            throw new FileNotFoundException($"Unable to find file '{FullName}'.", FullName, e);
+        }
+        catch (RequestFailedException e) when (!overwrite && IsExistingBlob(e))
+        {
+            throw new IOException($"The file '{destinationPath}' already exists.", e);
+        }
 
         await operation
             .WaitForCompletionAsync(
@@ -159,6 +187,25 @@ internal sealed class AzureFile : VirtualFile
             var message = $"Error while copying file. {properties.CopyStatus}: {properties.CopyStatusDescription}";
             throw new InvalidOperationException(message);
         }
+
+        // If the source is in another account, its error is reported with a separate code and the original status.
+        static bool IsMissingSource(RequestFailedException e) =>
+            e.ErrorCode == BlobErrorCode.BlobNotFound || (e.Status == 404 && e.ErrorCode == BlobErrorCode.CannotVerifyCopySource);
+    }
+
+    /// <summary>
+    /// Determines whether the specified exception, thrown by a request that must not overwrite a blob,
+    /// reports that the blob already exists.
+    /// </summary>
+    /// <param name="exception">The exception to check.</param>
+    /// <returns>
+    /// <see langword="true"/> if the blob already exists; otherwise, <see langword="false"/>.
+    /// </returns>
+    private static bool IsExistingBlob(RequestFailedException exception)
+    {
+        return exception.ErrorCode == BlobErrorCode.BlobAlreadyExists
+            || exception.ErrorCode == BlobErrorCode.ConditionNotMet
+            || exception.ErrorCode == BlobErrorCode.TargetConditionNotMet;
     }
 
     /// <summary>

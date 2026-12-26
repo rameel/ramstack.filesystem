@@ -58,9 +58,17 @@ internal sealed class GcsFile : VirtualFile
     protected override async ValueTask<Stream> OpenReadCoreAsync(CancellationToken cancellationToken)
     {
         var stream = CreateTempFileStream();
-        await _fs.StorageClient
-            .DownloadObjectAsync(_fs.BucketName, GetObjectName(), stream, cancellationToken: cancellationToken)
-            .ConfigureAwait(false);
+
+        try
+        {
+            await _fs.StorageClient
+                .DownloadObjectAsync(_fs.BucketName, GetObjectName(), stream, cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (GoogleApiException e) when (e.HttpStatusCode == HttpStatusCode.NotFound)
+        {
+            throw new FileNotFoundException($"Unable to find file '{FullName}'.", FullName, e);
+        }
 
         stream.Position = 0;
         return stream;
@@ -96,9 +104,16 @@ internal sealed class GcsFile : VirtualFile
         if (stream.CanSeek && stream.Position != 0)
             stream = new OffsetStream(stream);
 
-        await _fs.StorageClient
-            .UploadObjectAsync(obj, stream, options, cancellationToken)
-            .ConfigureAwait(false);
+        try
+        {
+            await _fs.StorageClient
+                .UploadObjectAsync(obj, stream, options, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (GoogleApiException e) when (!overwrite && e.HttpStatusCode == HttpStatusCode.PreconditionFailed)
+        {
+            throw new IOException($"The file '{FullName}' already exists.", e);
+        }
     }
 
     /// <inheritdoc />
@@ -165,8 +180,23 @@ internal sealed class GcsFile : VirtualFile
         if (!overwrite)
             options.IfGenerationMatch = 0;
 
-        await _fs.StorageClient
-            .CopyObjectAsync(sourceBucket, sourceObjectName, destinationBucket, destinationObjectName, options, cancellationToken)
-            .ConfigureAwait(false);
+        try
+        {
+            await _fs.StorageClient
+                .CopyObjectAsync(sourceBucket, sourceObjectName, destinationBucket, destinationObjectName, options, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (GoogleApiException e) when (e.HttpStatusCode == HttpStatusCode.NotFound)
+        {
+            // The response is the same for a missing source object and a missing destination bucket.
+            if (await GetPropertiesCoreAsync(cancellationToken).ConfigureAwait(false) is not null)
+                throw;
+
+            throw new FileNotFoundException($"Unable to find file '{FullName}'.", FullName, e);
+        }
+        catch (GoogleApiException e) when (!overwrite && e.HttpStatusCode == HttpStatusCode.PreconditionFailed)
+        {
+            throw new IOException($"The file '/{destinationObjectName}' already exists.", e);
+        }
     }
 }

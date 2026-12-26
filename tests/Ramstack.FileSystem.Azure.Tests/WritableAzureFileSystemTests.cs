@@ -1,3 +1,4 @@
+using Azure;
 using Azure.Core;
 using Azure.Core.Pipeline;
 using Azure.Storage.Blobs;
@@ -207,6 +208,19 @@ public class WritableAzureFileSystemTests : VirtualFileSystemSpecificationTests
         Assert.That((await directories.SingleAsync()).FullName, Is.EqualTo("/photos/empty"));
 
         await container.DeleteAsync();
+    }
+
+    [Test]
+    public void CopyToAsync_MissingDestinationContainer_ThrowsRequestFailedException()
+    {
+        using var fs1 = GetFileSystem();
+        using var fs2 = CreateFileSystem(Guid.NewGuid().ToString("N"));
+
+        // The source file exists, so the error must not be reported as a missing file,
+        // although Azure returns the status code 404 in both cases.
+        Assert.That(
+            async () => await fs1.GetFile("/project/README.md").CopyToAsync(fs2.GetFile("/README.md")),
+            Throws.TypeOf<RequestFailedException>().With.Property("ErrorCode").EqualTo("ContainerNotFound"));
     }
 
     protected override AzureFileSystem GetFileSystem() =>

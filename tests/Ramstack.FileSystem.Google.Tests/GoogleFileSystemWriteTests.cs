@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text;
 
-using Google.Apis.Http;
 using Google.Cloud.Storage.V1;
 
 namespace Ramstack.FileSystem.Google;
@@ -33,20 +32,6 @@ public class GoogleFileSystemWriteTests
         Assert.That(handler.Uploads[1], Is.EqualTo("bytes 2-5/6: rld!"));
         Assert.That(stream.CanRead, Is.True);
     }
-
-    #region Inner type: StubHttpClientFactory
-
-    /// <summary>
-    /// Represents a factory that creates HTTP clients with the specified handler.
-    /// </summary>
-    /// <param name="handler">The handler that processes the requests.</param>
-    private sealed class StubHttpClientFactory(HttpMessageHandler handler) : HttpClientFactory
-    {
-        protected override HttpMessageHandler CreateHandler(CreateHttpClientArgs args) =>
-            handler;
-    }
-
-    #endregion
 
     #region Inner type: UploadHandler
 

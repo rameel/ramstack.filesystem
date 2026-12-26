@@ -59,13 +59,20 @@ internal sealed class S3File : VirtualFile
     /// <inheritdoc />
     protected override async ValueTask<Stream> OpenReadCoreAsync(CancellationToken cancellationToken)
     {
-        var response = await _fs.AmazonClient
-            .GetObjectAsync(
-                new GetObjectRequest { BucketName = _fs.BucketName, Key = _key },
-                cancellationToken)
-            .ConfigureAwait(false);
+        try
+        {
+            var response = await _fs.AmazonClient
+                .GetObjectAsync(
+                    new GetObjectRequest { BucketName = _fs.BucketName, Key = _key },
+                    cancellationToken)
+                .ConfigureAwait(false);
 
-        return response.ResponseStream;
+            return response.ResponseStream;
+        }
+        catch (AmazonS3Exception e) when (IsMissingObject(e))
+        {
+            throw new FileNotFoundException($"Unable to find file '{FullName}'.", FullName, e);
+        }
     }
 
     /// <inheritdoc />
@@ -169,9 +176,16 @@ internal sealed class S3File : VirtualFile
         if (!overwrite)
             request.IfNoneMatch = "*";
 
-        await _fs.AmazonClient
-            .PutObjectAsync(request, cancellationToken)
-            .ConfigureAwait(false);
+        try
+        {
+            await _fs.AmazonClient
+                .PutObjectAsync(request, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (AmazonS3Exception e) when (!overwrite && e.StatusCode == HttpStatusCode.PreconditionFailed)
+        {
+            throw new IOException($"The file '{FullName}' already exists.", e);
+        }
     }
 
     /// <summary>
@@ -214,8 +228,26 @@ internal sealed class S3File : VirtualFile
             DestinationKey = destinationKey
         };
 
-        await _fs.AmazonClient
-            .CopyObjectAsync(request, cancellationToken)
-            .ConfigureAwait(false);
+        try
+        {
+            await _fs.AmazonClient
+                .CopyObjectAsync(request, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (AmazonS3Exception e) when (IsMissingObject(e))
+        {
+            throw new FileNotFoundException($"Unable to find file '{FullName}'.", FullName, e);
+        }
     }
+
+    /// <summary>
+    /// Determines whether the specified exception reports that the requested object doesn't exist.
+    /// </summary>
+    /// <param name="exception">The exception to check.</param>
+    /// <returns>
+    /// <see langword="true"/> if the object doesn't exist; otherwise, <see langword="false"/>.
+    /// </returns>
+    private static bool IsMissingObject(AmazonS3Exception exception) =>
+        // The status code is the same for a missing bucket.
+        exception.ErrorCode == "NoSuchKey";
 }

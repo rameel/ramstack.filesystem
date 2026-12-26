@@ -57,12 +57,19 @@ internal sealed class SftpFile : VirtualFile
     {
         var client = await _fs.GetClientAsync(cancellationToken).ConfigureAwait(false);
 
-        var stream = await client
-            .OpenAsync(FullName, FileMode.Open, FileAccess.Read, cancellationToken)
-            .ConfigureAwait(false);
+        try
+        {
+            var stream = await client
+                .OpenAsync(FullName, FileMode.Open, FileAccess.Read, cancellationToken)
+                .ConfigureAwait(false);
 
-        s_sources.Add(stream, this);
-        return stream;
+            s_sources.Add(stream, this);
+            return stream;
+        }
+        catch (SftpPathNotFoundException e)
+        {
+            throw new FileNotFoundException($"Unable to find file '{FullName}'.", FullName, e);
+        }
     }
 
     /// <inheritdoc />
@@ -167,22 +174,35 @@ internal sealed class SftpFile : VirtualFile
     private async ValueTask UploadAsync(Stream stream, bool overwrite, CancellationToken cancellationToken)
     {
         var client = await _fs.GetClientAsync(cancellationToken).ConfigureAwait(false);
+        var position = stream.CanSeek ? stream.Position : 0;
 
         try
         {
-            await client
-                .UploadFileAsync(stream, FullName, overwrite, uploadProgress: null, cancellationToken)
-                .ConfigureAwait(false);
-        }
-        catch (SftpPathNotFoundException)
-        {
-            // The parent directory is missing. The failed attempt hasn't read anything
-            // from the stream yet, because the remote file is opened first.
-            await _fs.CreateDirectoryAsync(DirectoryName, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await client
+                    .UploadFileAsync(stream, FullName, overwrite, uploadProgress: null, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (SftpPathNotFoundException)
+            {
+                // The parent directory is missing. The failed attempt hasn't read anything
+                // from the stream yet, because the remote file is opened first.
+                await _fs.CreateDirectoryAsync(DirectoryName, cancellationToken).ConfigureAwait(false);
 
-            await client
-                .UploadFileAsync(stream, FullName, overwrite, uploadProgress: null, cancellationToken)
-                .ConfigureAwait(false);
+                await client
+                    .UploadFileAsync(stream, FullName, overwrite, uploadProgress: null, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+        }
+        catch (SftpException e) when (!overwrite && e.StatusCode is StatusCode.Failure && (!stream.CanSeek || stream.Position == position))
+        {
+            // The server reports an existing file as a generic failure, so its attributes are requested.
+            // If the stream has been read, the file was created by this upload, which failed later.
+            if (await _fs.GetAttributesAsync(FullName, cancellationToken).ConfigureAwait(false) is not { IsDirectory: false })
+                throw;
+
+            throw new IOException($"The file '{FullName}' already exists.", e);
         }
     }
 
