@@ -16,6 +16,9 @@ public static partial class VirtualFileSystemExtensions
     /// <returns>
     /// A <see cref="ValueTask"/> representing the asynchronous operation, containing a stream for reading the file content.
     /// </returns>
+    /// <remarks>
+    /// If the file does not exist, <see cref="FileNotFoundException"/> or <see cref="DirectoryNotFoundException"/> will be thrown.
+    /// </remarks>
     public static ValueTask<Stream> OpenReadAsync(this IVirtualFileSystem fs, string path, CancellationToken cancellationToken = default) =>
         fs.GetFile(path).OpenReadAsync(cancellationToken);
 
@@ -94,7 +97,8 @@ public static partial class VirtualFileSystemExtensions
     /// <list type="bullet">
     ///   <item><description>If the file does not exist, it will be created along with the missing parent directories.</description></item>
     ///   <item><description>If it exists and <paramref name="overwrite"/> is <see langword="true"/>, the existing file will be overwritten.</description></item>
-    ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, an exception will be thrown.</description></item>
+    ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, <see cref="IOException"/> will be thrown.
+    ///   The same exception can also report other errors.</description></item>
     ///   <item><description>The content is read from the current position of <paramref name="stream"/> to its end.
     ///   The stream doesn't have to support seeking, and it is not closed.</description></item>
     /// </list>
@@ -328,9 +332,11 @@ public static partial class VirtualFileSystemExtensions
     /// </returns>
     /// <remarks>
     /// <list type="bullet">
+    ///   <item><description>If the source file does not exist, <see cref="FileNotFoundException"/> or <see cref="DirectoryNotFoundException"/> will be thrown.</description></item>
     ///   <item><description>If the file does not exist, it will be created along with the missing parent directories.</description></item>
     ///   <item><description>If it exists and <paramref name="overwrite"/> is <see langword="true"/>, the existing file will be overwritten.</description></item>
-    ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, an exception will be thrown.</description></item>
+    ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, <see cref="IOException"/> will be thrown.
+    ///   The same exception can also report other errors.</description></item>
     /// </list>
     /// </remarks>
     public static ValueTask CopyFileAsync(this IVirtualFileSystem fs, string path, string destinationPath, bool overwrite, CancellationToken cancellationToken = default) =>
