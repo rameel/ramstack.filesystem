@@ -202,9 +202,8 @@ internal sealed class S3File : VirtualFile
     /// </returns>
     private async ValueTask CopyObjectAsync(string sourceBucket, string sourceKey, string destinationBucket, string destinationKey, bool overwrite, CancellationToken cancellationToken)
     {
-        // Unfortunately, Amazon S3 does not support destination conditions,
-        // so we make a separate request to check for the destination object existence.
-
+        // The copy request has the same condition, but some S3-compatible storages, such as MinIO,
+        // ignore it and would silently overwrite the object, so its existence is checked in advance.
         if (!overwrite)
         {
             try
@@ -228,6 +227,9 @@ internal sealed class S3File : VirtualFile
             DestinationKey = destinationKey
         };
 
+        if (!overwrite)
+            request.IfNoneMatch = "*";
+
         try
         {
             await _fs.AmazonClient
@@ -237,6 +239,10 @@ internal sealed class S3File : VirtualFile
         catch (AmazonS3Exception e) when (IsMissingObject(e))
         {
             throw new FileNotFoundException($"Unable to find file '{FullName}'.", FullName, e);
+        }
+        catch (AmazonS3Exception e) when (!overwrite && e.StatusCode == HttpStatusCode.PreconditionFailed)
+        {
+            throw new IOException($"The file '/{destinationKey}' already exists.", e);
         }
     }
 
