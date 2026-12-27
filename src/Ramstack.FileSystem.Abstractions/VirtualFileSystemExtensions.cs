@@ -336,7 +336,8 @@ public static partial class VirtualFileSystemExtensions
     ///   <item><description>If the file does not exist, it will be created along with the missing parent directories.</description></item>
     ///   <item><description>If it exists and <paramref name="overwrite"/> is <see langword="true"/>, the existing file will be overwritten.</description></item>
     ///   <item><description>If <paramref name="overwrite"/> is <see langword="false"/> and the file exists, <see cref="IOException"/> will be thrown.
-    ///   The same exception can also report other errors.</description></item>
+    ///   The same exception can also report other errors.
+    ///   If several calls try to create the same file at the same time, at most one of them succeeds.</description></item>
     /// </list>
     /// </remarks>
     public static ValueTask CopyFileAsync(this IVirtualFileSystem fs, string path, string destinationPath, bool overwrite, CancellationToken cancellationToken = default) =>
