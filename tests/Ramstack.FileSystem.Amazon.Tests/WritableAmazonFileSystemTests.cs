@@ -1,3 +1,4 @@
+using System.Net;
 using System.Reflection;
 
 using Amazon;
@@ -440,6 +441,22 @@ public class WritableAmazonFileSystemTests : VirtualFileSystemSpecificationTests
     }
 
     [Test]
+    public async Task CopyToAsync_FileCreatedAfterExistenceCheck_ThrowsAndKeepsContent()
+    {
+        using var fs = new AmazonS3FileSystem(new MissingMetadataClient(), _storageName);
+
+        await fs.WriteAsync("/temp/copy.txt", new MemoryStream("Hello"u8.ToArray()));
+
+        Assert.That(
+            async () => await fs.CopyFileAsync("/project/README.md", "/temp/copy.txt"),
+            Throws.InstanceOf<IOException>().With.Message.Contains("'/temp/copy.txt' already exists"));
+
+        Assert.That(await fs.ReadAllTextAsync("/temp/copy.txt"), Is.EqualTo("Hello"));
+
+        await fs.DeleteFileAsync("/temp/copy.txt");
+    }
+
+    [Test]
     public void CopyToAsync_MissingDestinationBucket_ThrowsAmazonS3Exception()
     {
         using var fs1 = GetFileSystem();
@@ -483,6 +500,19 @@ public class WritableAmazonFileSystemTests : VirtualFileSystemSpecificationTests
             ForcePathStyle = true
         };
     }
+
+    #region Inner type: MissingMetadataClient
+
+    /// <summary>
+    /// Represents a client that reports every object as missing when its metadata is requested.
+    /// </summary>
+    private sealed class MissingMetadataClient() : AmazonS3Client(CreateCredentials(), CreateConfig("localhost"))
+    {
+        public override Task<GetObjectMetadataResponse> GetObjectMetadataAsync(string bucketName, string key, CancellationToken cancellationToken = default) =>
+            throw new AmazonS3Exception("Not Found") { StatusCode = HttpStatusCode.NotFound };
+    }
+
+    #endregion
 
     #region Inner type: SingleKeyPageClient
 
